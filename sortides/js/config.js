@@ -13,7 +13,7 @@ window.GC_CONFIG = {
   TILE_URL: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   PRIVACY_URL: '',           // buit = la pàgina de privacitat de l’app (#privacitat)
   CONTACT_EMAIL: '',         // correu per a qüestions de privacitat (surt a la política); buit = formulari de la web
-  TURNSTILE_SITE_KEY: '',    // clau pública (site key) de Cloudflare Turnstile; buida = sense verificació
+  TURNSTILE_SITE_KEY: '0x4AAAAAAGy-2p0tzj0bBbXY',    // clau pública (site key) de Cloudflare Turnstile; buida = sense verificació
   COMMUNITY_LINKS: [
     ['Strava', 'https://www.strava.com/clubs/640698'],
     ['Komoot', 'https://www.komoot.com/es-es/user/2075181927542'],
