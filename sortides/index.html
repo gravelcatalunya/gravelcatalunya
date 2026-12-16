@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org https://www.gravelcatalunya.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src https://challenges.cloudflare.com https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Sortides | Gravel Catalunya</title>
+<meta name="claude:search" content="Aplicació web de sortides socials de gravel de la comunitat Gravel Catalunya. Mostra el calendari de sortides en bicicleta amb fitxa, dibuix del track i perfil d’altitud, inscripció i comentaris; els usuaris registrats proposen rutes i l’administració gestiona sortides i usuaris. Estètica del club: turquesa, navegació fosca flotant, titulars en majúscules cursives i fons de corbes de nivell.">
+<meta name="description" content="Sortides socials gratuïtes de gravel per tot el territori. Consulta el calendari i apunta-t’hi.">
+<meta name="theme-color" content="#1E212B">
+<link rel="icon" href="https://www.gravelcatalunya.com/img/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="topo" aria-hidden="true"></div>
+<header class="top">
+  <div class="bar dark" id="bar">
+    <div class="row">
+      <a class="brand" id="brand" href="https://www.gravelcatalunya.com/" aria-label="Gravel Catalunya, pàgina principal">
+        <img id="logo" alt="Gravel Catalunya" width="56" height="56">
+        <svg class="badge" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 2l4.6 4.2 6.1-1.3 2.4 5.8 6 1.9-.3 6.2 4.7 4.1-2.9 5.5 2.9 5.5-4.7 4.1.3 6.2-6 1.9-2.4 5.8-6.1-1.3L30 58l-4.6-4.2-6.1 1.3-2.4-5.8-6-1.9.3-6.2-4.7-4.1 2.9-5.5-2.9-5.5 4.7-4.1-.3-6.2 6-1.9 2.4-5.8 6.1 1.3z" fill="#00BAAD"/><text x="30" y="36" text-anchor="middle" font-family="Montserrat,sans-serif" font-weight="900" font-style="italic" font-size="17" fill="#14161D">GC</text></svg>
+        <span class="word">Gravel<br>Catalunya</span>
+      </a>
+      <nav class="main" id="nav" aria-label="Seccions"></nav>
+      <div class="who" id="who"></div>
+      <button class="menubtn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <nav class="menu" id="menu" aria-label="Seccions"></nav>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+</header>
+<main id="app"><div class="loading">Carregant…</div></main>
+<footer class="dark">
+  <div class="wrap">
+    <span>Gravel Catalunya. Sortides socials gratuïtes per tot el territori.</span>
+    <nav id="social" aria-label="Canals de la comunitat"></nav>
+  </div>
+</footer>
+<dialog id="dlg"></dialog>
+
+<script src="js/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/track.js"></script>
+<script src="js/data-demo.js"></script>
+<script src="js/data-supabase.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

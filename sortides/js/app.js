@@ -1,0 +1,861 @@
+(() => {
+'use strict';
+const CFG = window.GC_CONFIG || {};
+const store = (CFG.SUPABASE_URL && window.supabase && window.createSupabaseStore)
+  ? window.createSupabaseStore(CFG) : window.createDemoStore();
+const DEMO = store.mode === 'demo';
+
+const PROV = ['Barcelona', 'Tarragona', 'Lleida', 'Girona', 'Fora de Catalunya'];
+const LEV = ['Fàcil', 'Moderat', 'Difícil', 'Molt difícil', 'Sols experts/es'];
+const MONTHS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+const MSHORT = ['gen', 'febr', 'març', 'abr', 'maig', 'juny', 'jul', 'ag', 'set', 'oct', 'nov', 'des'];
+const WDL = ['diumenge', 'dilluns', 'dimarts', 'dimecres', 'dijous', 'divendres', 'dissabte'];
+const IMG_MAX_BYTES = 90 * 1024;
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const startToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const ts = (r) => new Date(r.date).getTime();
+const isUpcoming = (r) => ts(r) >= startToday();
+const isFuture = (r) => ts(r) > Date.now();
+const safeImg = (s) => (typeof s === 'string' && /^(https:\/\/|data:image\/)/.test(s) ? s : '');
+const safeUrl = (s) => (typeof s === 'string' && /^https:\/\//i.test(s) ? s : '');
+const mapsLink = (q) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+const mapsEmbed = (q) => 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=14&output=embed';
+const deMonth = (m) => (/^[aeiou]/.test(MONTHS[m]) ? 'd’' : 'de ') + MONTHS[m];
+const hour = (d) => `${d.getHours()}:${pad(d.getMinutes())}`;
+const longDate = (s) => { const d = new Date(s); return `${WDL[d.getDay()]} ${d.getDate()} ${deMonth(d.getMonth())}, a les ${hour(d)}`; };
+const stamp = (s) => { const d = new Date(s), now = new Date(), mins = Math.round((now - d) / 6e4);
+  if (mins < 1) return 'ara mateix'; if (mins < 60) return `fa ${mins} min`;
+  const sameDay = d.toDateString() === now.toDateString(), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (sameDay) return `avui a les ${hour(d)}`; if (d.toDateString() === y.toDateString()) return `ahir a les ${hour(d)}`;
+  return `${d.getDate()} ${deMonth(d.getMonth())}${d.getFullYear() !== now.getFullYear() ? ' de ' + d.getFullYear() : ''}, a les ${hour(d)}`; };
+const stampLong = (s) => { const d = new Date(s); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${hour(d)}`; };
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+function countdown(s) {
+  const d = new Date(s); d.setHours(0, 0, 0, 0);
+  const n = Math.round((d.getTime() - startToday()) / 864e5);
+  return n <= 0 ? 'Avui' : n === 1 ? 'Demà' : `D’aquí a ${n} dies`;
+}
+
+let ME = null;
+const active = () => (ME && !ME.blocked ? ME : null);
+const isAdmin = () => active()?.role === 'admin';
+const canEdit = (r) => !!active() && (isAdmin() || r.organizerId === ME.id);
+const roleLabel = (r) => (r === 'admin' ? 'Administració' : 'Usuari registrat');
+const orgName = (r) => r.organizerName || 'Compte esborrat';
+const rideKey = (r) => r.slug || r.id;
+const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
+const toUsername = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/·/g, '').replace(/\s+/g, '.').replace(/[^a-z0-9_.]/g, '').slice(0, 20);
+
+function errText(e) {
+  const m = String(e?.message || e || '');
+  console.error(e);
+  if (/Invalid login credentials/i.test(m)) return 'El correu o la contrasenya no són correctes.';
+  if (/Email not confirmed/i.test(m)) return 'Encara no has confirmat el correu. Revisa la safata d’entrada.';
+  if (/already registered|already exists|Ja hi ha un compte/i.test(m)) return 'Ja hi ha un compte amb aquest correu.';
+  if (/Password should|weak/i.test(m)) return 'La contrasenya és massa feble. Fes-la d’almenys 8 caràcters.';
+  if (/rate limit|too many/i.test(m)) return 'Massa intents seguits. Espera uns minuts i torna-ho a provar.';
+  if (/Failed to fetch|NetworkError|network/i.test(m)) return 'No hi ha connexió amb el servidor. Comprova la xarxa i torna-ho a provar.';
+  if (e?.code === '42501' || /row-level security|permission|permís|No permès/i.test(m)) return 'No tens permís per fer això.';
+  if (m === 'username_taken' || /profiles_username_key|duplicate key/i.test(m)) return 'Aquest nom d’usuari ja existeix. Prova’n un altre.';
+  if (/rate_limited/.test(m)) return 'Massa accions seguides. Espera un minut i torna-ho a provar.';
+  if (/username_reserved/.test(m)) return 'Aquest nom d’usuari està reservat. Prova’n un altre.';
+  if (m === 'last_admin') return 'Ets l’única persona administradora. Abans d’esborrar el compte, fes administrador/a algú altre.';
+  if (/captcha/i.test(m)) return 'No s’ha pogut comprovar que no ets un robot. Torna-ho a provar.';
+  if (/espai/.test(m)) return m;
+  if (/payload too large|exceeded the maximum/i.test(m)) return 'La imatge pesa massa. Prova’n una altra.';
+  return 'Alguna cosa no ha funcionat. Torna-ho a provar.';
+}
+
+let toastT;
+function toast(msg) {
+  let t = $('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3400);
+}
+async function busy(btn, fn) {
+  if (btn) btn.disabled = true;
+  try { return await fn(); } finally { if (btn && btn.isConnected) btn.disabled = false; }
+}
+
+function blaze(l, withLabel = true) {
+  return `<span class="blaze l${l}" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i class="${i <= l ? 'on' : ''}"></i>`).join('')}</span>${withLabel ? `<span class="lvl">${LEV[l]}</span>` : ''}`;
+}
+
+/* ---------------- Text amb format ----------------
+   Només es permeten paràgrafs, salts de línia, negreta i llistes.
+   Es neteja sempre en mostrar-lo i en desar-lo. */
+const RICH_TAGS = { P: 'p', DIV: 'p', H1: 'p', H2: 'p', H3: 'p', H4: 'p', H5: 'p', H6: 'p', BLOCKQUOTE: 'p', BR: 'br', B: 'strong', STRONG: 'strong', UL: 'ul', OL: 'ol', LI: 'li' };
+function cleanRich(html) {
+  const src = String(html || '');
+  if (!/<[a-z][\s\S]*>/i.test(src)) return src.trim().split(/\n{2,}/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const doc = new DOMParser().parseFromString(`<div>${src}</div>`, 'text/html');
+  const walk = (node) => [...node.childNodes].map((n) => {
+    if (n.nodeType === 3) return esc(n.nodeValue);
+    if (n.nodeType !== 1) return '';
+    const tag = RICH_TAGS[n.tagName];
+    if (n.tagName === 'SPAN' && /font-weight:\s*(bold|[6-9]00)/i.test(n.getAttribute('style') || '')) return `<strong>${walk(n)}</strong>`;
+    if (!tag) return /^(SCRIPT|STYLE|IFRAME|OBJECT|TEMPLATE)$/.test(n.tagName) ? '' : walk(n);
+    if (tag === 'br') return '<br>';
+    const inner = walk(n);
+    if (tag === 'li') return `<li>${inner}</li>`;
+    if ((tag === 'ul' || tag === 'ol') && !/<li>/.test(inner)) return '';
+    if (tag === 'p' && !inner.replace(/<br>|\s|&nbsp;/g, '')) return '';
+    if (tag === 'p' && /<(p|ul|ol)>/.test(inner)) return inner;
+    return `<${tag}>${inner}</${tag}>`;
+  }).join('');
+  return walk(doc.body.firstChild).replace(/(<br>)+(<\/(p|li)>)/g, '$2').trim();
+}
+function plainText(html) {
+  const doc = new DOMParser().parseFromString(`<div>${cleanRich(html).replace(/<\/(p|li)>/g, ' </$1>')}</div>`, 'text/html');
+  return doc.body.textContent.replace(/\s+/g, ' ').trim();
+}
+
+/* ---------------- Capçalera ---------------- */
+function renderHeader() {
+  const h = location.hash.slice(1) || 'inici';
+  const links = [['inici', 'Sortides']];
+  if (active()) links.push(['proposa', 'Proposa una sortida']);
+  if (isAdmin()) links.push(['administracio', 'Administració']);
+  if (ME) links.push(['compte', 'El meu compte']);
+  const cur = h.startsWith('sortida-') ? 'inici' : h;
+  const html = links.map(([k, t]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${t}</a>`).join('');
+  $('#nav').innerHTML = html; $('#menu').innerHTML = html;
+  $('#bar').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
+  $('#who').innerHTML = ME
+    ? `<span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
+    : `<button class="cta" id="loginBtn"><span>Entra</span></button>`;
+  $('#logout')?.addEventListener('click', async () => { await store.signOut(); ME = null; toast('Has sortit del compte.'); route(); });
+  $('#loginBtn')?.addEventListener('click', () => openLogin());
+  const b = $('#banner');
+  if (ME?.blocked) { b.className = 'banner warn'; b.textContent = 'El teu compte està bloquejat. Pots consultar les sortides, però no apuntar-t’hi ni comentar. Si creus que és un error, escriu a l’organització.'; b.hidden = false; }
+  else if (DEMO) {
+    b.className = 'banner'; b.innerHTML = 'Mode demostració: les dades es desen només en aquest navegador. <button class="textlink" id="resetDemo">Restaura les dades d’exemple</button>'; b.hidden = false;
+    $('#resetDemo').addEventListener('click', async () => { if (await confirmDlg('Es perdran les sortides, els comptes i els comentaris creats en aquest navegador.', 'Restaura les dades')) { store.resetDemo(); ME = null; location.hash = '#inici'; route(); toast('Dades d’exemple restaurades.'); } });
+  } else b.hidden = true;
+}
+
+/* ---------------- Portada ---------------- */
+const filt = { prov: '', lev: '' };
+const statsLine = (r) => [r.km ? `${GCTrack.fmtKm(r.km)} km` : '', r.up ? `↗ ${r.up.toLocaleString('ca')} m` : ''].filter(Boolean);
+const thumbOf = (r) => (r.thumb ? GCTrack.miniSvg(r.thumb) : r.trackData ? GCTrack.miniSvg(r.trackData) : '') || GCTrack.noGpxMini();
+function relDay(s) {
+  const d = new Date(s); const d0 = new Date(s); d0.setHours(0, 0, 0, 0);
+  const n = Math.round((d0.getTime() - startToday()) / 864e5);
+  if (n <= 0) return 'Avui'; if (n === 1) return 'Demà';
+  if (n < 7) return `Aquest ${WDL[d.getDay()]}`;
+  return `D’aquí a ${n} dies`;
+}
+function whenLine(s) {
+  const d = new Date(s); const d0 = new Date(s); d0.setHours(0, 0, 0, 0);
+  const n = Math.round((d0.getTime() - startToday()) / 864e5);
+  return n >= 0 && n < 7 ? `${relDay(s)} • ${d.getDate()} ${deMonth(d.getMonth())}, a les ${hour(d)}` : longDate(s);
+}
+function rideCard(r, past = false) {
+  const d = new Date(r.date);
+  const meta = [esc(r.start || r.province), ...statsLine(r)].join(' • ');
+  return `<a class="rcard${past ? ' past' : ''}${r.cancelled ? ' cancelled' : ''}" href="#sortida-${esc(rideKey(r))}">
+    <div class="pic"><img loading="lazy" decoding="async" width="800" height="400" src="${esc(safeImg(r.image))}" alt="">
+      <span class="dchip"><b>${d.getDate()}</b><span>${MSHORT[d.getMonth()]}</span></span>${r.cancelled ? '<span class="xbadge">Anul·lada</span>' : ''}</div>
+    <div class="body">
+      <span class="when">${WDL[d.getDay()]} ${d.getDate()} ${deMonth(d.getMonth())} • ${hour(d)}</span>
+      <h3>${esc(r.title)}</h3>
+      <p class="meta">${meta}</p>
+      <div class="foot"><span>${blaze(r.level)}</span>${thumbOf(r)}</div>
+    </div></a>`;
+}
+async function home(my) {
+  const rides = await store.listRides();
+  if (my !== seq) return;
+  const pass = (r) => (!filt.prov || r.province === filt.prov) && (filt.lev === '' || String(r.level) === filt.lev);
+  const upAll = rides.filter(isUpcoming).sort((a, b) => ts(a) - ts(b));
+  const up = upAll.filter(pass);
+  const past = rides.filter((r) => !isUpcoming(r)).sort((a, b) => ts(b) - ts(a)).filter(pass);
+  let groups = '', cur = '';
+  up.forEach((r) => {
+    const d = new Date(r.date); const k = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    if (k !== cur) { if (cur) groups += '</div>'; groups += `<h3 class="month">${k}</h3><div class="grid">`; cur = k; }
+    groups += rideCard(r);
+  });
+  if (cur) groups += '</div>';
+  const next = upAll.find((r) => !r.cancelled);
+  const cta = active() ? `<a class="btn" href="#proposa">Proposa una sortida</a>` : ME ? '' : `<button class="btn" id="heroLogin">Entra per apuntar-t’hi</button>`;
+  $('#app').innerHTML = `<div class="wrap">
+    <section class="intro">
+      <div><span class="pill">Sortides socials 100% gratuïtes</span>
+        <h1>Properes <span class="grad">sortides.</span></h1>
+        <p>Tria una ruta, apunta-t’hi i coneix el territori pedalant en grup. Per a tots els nivells.</p></div>
+      ${cta ? `<div class="ctas">${cta}</div>` : ''}
+    </section>
+    ${next ? `<a class="feature" href="#sortida-${esc(rideKey(next))}">
+      <div class="pic"><img src="${esc(safeImg(next.image))}" alt="" width="800" height="400"></div>
+      <div class="body">
+        <span class="pill">Propera sortida</span>
+        <h2>${esc(next.title)}</h2>
+        <span class="date">${esc(whenLine(next.date))}</span>
+        <p class="excerpt">${esc(plainText(next.description))}</p>
+        <div class="foot"><span>${blaze(next.level)}</span>${statsLine(next).length ? `<span>${statsLine(next).join(' • ')}</span>` : ''}<span class="btn">Veure la sortida</span></div>
+      </div></a>` : ''}
+    <section class="cal" id="calendari">
+      <div class="cal-head"><h2>Calendari</h2>
+        <div class="filters" role="group" aria-label="Filtres">
+          <div class="chips"><button class="chip" data-prov="" aria-pressed="${!filt.prov}">Totes</button>
+          ${PROV.map((p) => `<button class="chip" data-prov="${esc(p)}" aria-pressed="${filt.prov === p}">${p}</button>`).join('')}</div>
+          <select id="levF" aria-label="Filtra per dificultat"><option value="">Qualsevol nivell</option>${LEV.map((l, i) => `<option value="${i}" ${filt.lev === String(i) ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        </div></div>
+      ${up.length ? groups : `<div class="empty" style="margin-top:18px">${upAll.length ? 'Cap sortida prevista coincideix amb aquests filtres.' : 'Encara no hi ha sortides previstes.'}${active() ? ' Per què no en proposes una?' : ''}</div>`}
+      ${past.length ? `<details class="past"><summary>Sortides recents (${past.length})</summary><div class="grid">${past.map((r) => rideCard(r, true)).join('')}</div></details>` : ''}
+    </section></div>`;
+  $$('.chip').forEach((b) => b.addEventListener('click', () => { filt.prov = b.dataset.prov; route(true, true); }));
+  $('#levF').addEventListener('change', (e) => { filt.lev = e.target.value; route(true, true); });
+  $('#heroLogin')?.addEventListener('click', () => openLogin());
+}
+
+/* ---------------- Fitxa ---------------- */
+async function detail(id, my) {
+  const r = await store.getRide(id, !!ME);
+  if (my !== seq) return;
+  if (!r) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix o s’ha esborrat. <a href="#inici">Torna al calendari</a></div></div>`; return; }
+  document.title = `${r.title} | Sortides Gravel Catalunya`;
+  const u = active(); const joined = !!u && r.participants.some((p) => p.id === u.id);
+  const open = isFuture(r); const track = safeUrl(r.track);
+  let joinHtml;
+  if (r.cancelled) joinHtml = `<p class="muted" style="margin:0">Aquesta sortida s’ha anul·lat. No s’hi pot apuntar ningú.</p>`;
+  else if (!open) joinHtml = `<p class="muted" style="margin:0">Aquesta sortida ja s’ha fet.</p>`;
+  else if (!ME) joinHtml = `<button class="btn block" id="needLogin">Entra per apuntar-t’hi</button>`;
+  else if (!u) joinHtml = `<p class="muted" style="margin:0">El teu compte està bloquejat.</p>`;
+  else joinHtml = `<button class="btn block ${joined ? 'ghost' : ''}" id="toggleJoin">${joined ? 'Ja no hi vinc' : 'M’hi apunto'}</button>`;
+
+  const comments = !ME
+    ? `<p class="muted">Els comentaris són visibles per a les persones registrades.</p><button class="btn ghost" id="needLogin2">Entra per veure’ls i comentar</button>`
+    : (r.comments.length ? r.comments.map((c) => {
+        const mine = u && c.userId === u.id, mod = isAdmin() && !mine;
+        return `<div class="comment" data-cid="${esc(c.id)}"><div class="by"><span><b>${esc(c.name || 'Compte esborrat')}</b>
+          <time datetime="${esc(c.at)}" title="${esc(stampLong(c.at))}">${esc(stamp(c.at))}</time>${c.editedAt ? `<span class="edited" title="Editat ${esc(stampLong(c.editedAt))}">· editat</span>` : ''}</span>
+          <span class="acts">${mine ? `<button class="linkbtn edit" data-editc="${esc(c.id)}">Edita</button>` : ''}${mine || mod ? `<button class="linkbtn" data-delc="${esc(c.id)}" data-mod="${mod}">${mod ? 'Esborra (moderació)' : 'Esborra'}</button>` : ''}</span></div>
+          <p class="ctext">${esc(c.text)}</p></div>`;
+      }).join('') : `<p class="muted">Encara no hi ha comentaris.</p>`)
+      + (u ? `<div class="field" style="margin-top:16px"><label for="cText">Afegeix un comentari</label><textarea id="cText" maxlength="1000" style="min-height:90px" placeholder="Dubtes de la ruta, cotxes compartits, punt de trobada…"></textarea><span class="err" id="cErr" hidden></span></div><button class="btn" id="cSend">Publica el comentari</button>` : '');
+
+  const meta = [esc(r.start || r.province), ...statsLine(r)].join(' • ');
+  const trackLink = r.trackSoon || !track
+    ? `<span class="soonbox">Properament</span>`
+    : `<a href="${esc(track)}" target="_blank" rel="noopener">Obre el track a la web</a>`;
+  const noGpx = `<div class="nogpx">
+      <svg viewBox="0 0 200 120" aria-hidden="true"><path d="M30 96 C70 96 60 36 104 44 S150 90 172 28" class="trk-dash"/><circle cx="30" cy="96" r="10" class="trk-start"/><path d="M168 32 V4 l18 8 -18 8" class="trk-flag"/></svg>
+      <div><h3>Recorregut pendent</h3>
+        <p>Encara no s’ha carregat el fitxer GPX d’aquesta sortida, per això no es mostren el mapa ni l’altimetria.</p>
+        <p>${r.trackSoon || !track ? 'L’organització publicarà el track properament.' : `Mentrestant, pots consultar-lo a la web: <a href="${esc(track)}" target="_blank" rel="noopener">obre el track</a>.`}</p></div></div>`;
+  $('#app').innerHTML = `<div class="wrap">
+    <a class="back" href="#inici">← Totes les sortides</a>
+    <div class="dgrid">
+      <section class="dcover${r.cancelled ? ' is-cancelled' : ''}">
+        ${r.cancelled ? `<div class="cancelbar" role="status"><b>Sortida anul·lada</b>${r.cancelReason ? `<span>${esc(r.cancelReason)}</span>` : ''}</div>` : ''}
+        <img src="${esc(safeImg(r.image))}" alt="" width="800" height="400">
+        <div class="dark">
+          <span class="when">${esc(open ? whenLine(r.date) : longDate(r.date))}</span>
+          <h1>${esc(r.title)}</h1><p class="meta">${meta}</p>
+          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span><span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}</div>
+        </div>
+      </section>
+      <aside class="dside">
+        <div class="card"><h2>Inscripcions</h2>
+          <div class="count"><b>${r.count}</b><span>${r.cancelled ? (r.count === 1 ? 'persona apuntada' : 'persones apuntades') : open ? (r.count === 1 ? 'persona hi va' : 'persones hi van') : (r.count === 1 ? 'persona hi va anar' : 'persones hi van anar')}</span></div>
+          ${ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => `<li>${esc(p.name)}</li>`).join('')}</ul>` : ''}
+          ${joinHtml}</div>
+        <div class="card"><h2>Informació</h2><dl class="info">
+          <div><dt>Organitza</dt><dd>${esc(orgName(r))}</dd></div>
+          <div><dt>Track</dt><dd>${trackLink}</dd></div>
+          ${r.start ? `<div><dt>Punt de sortida</dt><dd>${esc(r.start)}<br><a href="${esc(mapsLink(r.start))}" target="_blank" rel="noopener">Obre a Google Maps</a></dd>
+            ${CFG.EMBED_MAP ? `<iframe class="map-embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa del punt de sortida" src="${esc(mapsEmbed(r.start))}"></iframe>` : ''}</div>` : ''}
+        </dl>
+        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
+        </div>
+      </aside>
+      <div class="dmain">
+        <div class="card"><h2>Recorregut</h2>${r.trackData ? '<div id="trk"></div>' : noGpx}</div>
+        <div class="card"><h2>La sortida</h2><div class="rich">${cleanRich(r.description)}</div></div>
+        <div class="card"><h2>Comentaris</h2>${comments}</div>
+      </div>
+    </div></div>`;
+  if (r.trackData) GCTrack.render($('#trk'), r.trackData, { realMap: !!CFG.REAL_MAP, tileUrl: CFG.TILE_URL });
+
+  $('#needLogin')?.addEventListener('click', () => openLogin());
+  $('#needLogin2')?.addEventListener('click', () => openLogin());
+  $('#toggleJoin')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try {
+      if (joined) await store.leave(r.id, u.id); else await store.join(r.id, u.id);
+      toast(joined ? 'T’has desapuntat de la sortida.' : 'T’has apuntat a la sortida.'); route(true);
+    } catch (err) { toast(errText(err)); }
+  }));
+  $('#cSend')?.addEventListener('click', (e) => {
+    const t = $('#cText').value.trim();
+    if (!t) { const el = $('#cErr'); el.textContent = 'Escriu alguna cosa abans de publicar.'; el.hidden = false; return; }
+    busy(e.currentTarget, async () => {
+      try { await store.addComment(r.id, u.id, t); toast('Comentari publicat.'); route(true); } catch (err) { toast(errText(err)); }
+    });
+  });
+  $$('[data-editc]').forEach((b) => b.addEventListener('click', () => {
+    const box = b.closest('.comment'), c = r.comments.find((x) => x.id === b.dataset.editc), p = box.querySelector('.ctext');
+    if (box.querySelector('textarea')) return;
+    p.hidden = true;
+    const ed = document.createElement('div'); ed.className = 'cedit';
+    ed.innerHTML = `<textarea maxlength="1000" aria-label="Edita el comentari"></textarea><span class="err" hidden></span><div class="row"><button class="btn ghost small" data-x>Cancel·la</button><button class="btn small" data-ok>Desa</button></div>`;
+    const ta = ed.querySelector('textarea'); ta.value = c.text; p.after(ed); ta.focus();
+    ed.querySelector('[data-x]').addEventListener('click', () => { ed.remove(); p.hidden = false; });
+    ed.querySelector('[data-ok]').addEventListener('click', (e) => {
+      const t = ta.value.trim(), er = ed.querySelector('.err');
+      if (!t) { er.textContent = 'El comentari no pot quedar buit.'; er.hidden = false; return; }
+      if (t === c.text) { ed.remove(); p.hidden = false; return; }
+      busy(e.currentTarget, async () => { try { await store.editComment(c.id, t); toast('Comentari editat.'); route(true); } catch (err) { er.textContent = errText(err); er.hidden = false; } });
+    });
+  }));
+  $$('[data-delc]').forEach((b) => b.addEventListener('click', async () => {
+    const mod = b.dataset.mod === 'true';
+    if (!await confirmDlg(mod ? 'Vols esborrar aquest comentari com a moderació? La persona que l’ha escrit no en rebrà cap avís.' : 'Vols esborrar el teu comentari?', 'Esborra el comentari')) return;
+    try { await store.deleteComment(b.dataset.delc); toast('Comentari esborrat.'); route(true); } catch (err) { toast(errText(err)); }
+  }));
+  $('#delRide')?.addEventListener('click', () => deleteRide(r));
+  $('#cancelRide')?.addEventListener('click', () => openCancel(r));
+  $('#uncancel')?.addEventListener('click', async (e) => {
+    if (!await confirmDlg('La sortida tornarà a estar activa i la gent s’hi podrà tornar a apuntar.', 'Reactiva la sortida')) return;
+    try { await store.setCancelled(r.id, false, ''); toast('Sortida reactivada.'); route(true); } catch (err) { toast(errText(err)); }
+  });
+}
+function openCancel(r) {
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg"><h2>Anul·la la sortida</h2>
+    <p>La sortida es mantindrà al calendari marcada com a anul·lada, amb les inscripcions i els comentaris. Ningú més s’hi podrà apuntar.</p>
+    <form id="cxF" novalidate><div class="field"><label for="cxR">Motiu <span class="opt">(opcional, es mostra a la fitxa)</span></label>
+    <textarea id="cxR" maxlength="300" placeholder="Ex.: previsió de pluja forta. La reprogramarem aviat."></textarea></div>
+    <p class="err" id="lErr" hidden></p>
+    <div class="row"><button type="button" class="btn ghost" id="cxNo">Torna</button><button class="btn danger" type="submit" id="cxYes">Anul·la la sortida</button></div></form></div>`;
+  dlg.showModal();
+  $('#cxNo').addEventListener('click', () => dlg.close());
+  $('#cxF').addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy($('#cxYes'), async () => {
+      try { await store.setCancelled(r.id, true, $('#cxR').value.trim()); dlg.close(); toast('Sortida anul·lada.'); route(true); }
+      catch (err) { showLErr(errText(err)); }
+    });
+  });
+}
+async function deleteRide(r) {
+  if (!await confirmDlg(`Vols esborrar «${r.title}»? També s’esborraran les inscripcions i els comentaris. No es pot desfer.`, 'Esborra la sortida')) return;
+  try {
+    await store.deleteRide(r.id, r.imagePath); toast('Sortida esborrada.');
+    if (location.hash === '#administracio') route(true); else location.hash = '#inici';
+  } catch (err) { toast(errText(err)); }
+}
+
+/* ---------------- Formulari ---------------- */
+async function compressImage(file) {
+  if (!file.type.startsWith('image/')) throw new Error('type');
+  const src = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
+  const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const W = 800, H = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
+  let sx = 0, sy = 0, sw = im.width, sh = im.height;
+  if (sw / sh > W / H) { sw = sh * W / H; sx = (im.width - sw) / 2; } else { sh = sw * H / W; sy = (im.height - sh) / 2; }
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.drawImage(im, sx, sy, sw, sh, 0, 0, W, H);
+  const enc = (t, q) => new Promise((r) => c.toBlob(r, t, q));
+  let type = 'image/webp', b = await enc(type, 0.72);
+  if (!b || b.type !== 'image/webp') { type = 'image/jpeg'; b = await enc(type, 0.74); }
+  for (let q = 0.62; b && b.size > IMG_MAX_BYTES && q >= 0.4; q -= 0.08) b = await enc(type, q);
+  if (!b) throw new Error('encode');
+  return b;
+}
+const blobToDataUrl = (b) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); });
+
+async function form(id, my) {
+  const u = active();
+  if (!u) {
+    $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>Proposa una sortida</h1><p>${ME ? 'El teu compte està bloquejat i no pot proposar sortides.' : 'Entra amb el teu compte per proposar sortides a la comunitat.'}</p>${ME ? '' : '<button class="btn" id="fLogin">Entra</button>'}</div></div>`;
+    $('#fLogin')?.addEventListener('click', () => openLogin()); return;
+  }
+  const [r, users] = await Promise.all([id ? store.getRide(id, true) : null, isAdmin() ? store.adminUsers() : null]);
+  if (my !== seq) return;
+  if (id && !r) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix.</div></div>`; return; }
+  if (r && !canEdit(r)) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només l’organitzador/a o l’administració poden editar aquesta sortida.</div></div>`; return; }
+  const v = r || { date: '', title: '', description: '', image: '', imagePath: '', organizerId: u.id, organizerName: u.username, track: '', trackSoon: false, trackData: null, start: '', province: '', level: -1 };
+  let newBlob = null, trackData = v.trackData || null;
+  const dateVal = v.date ? toLocalInput(new Date(v.date)) : '';
+  $('#app').innerHTML = `<div class="wrap">
+    <a class="back" href="${r ? '#sortida-' + esc(rideKey(r)) : '#inici'}">← ${r ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
+    <form class="formcard" id="rf" novalidate style="margin-top:0">
+      <h1>${r ? 'Edita la sortida' : 'Proposa una sortida'}</h1>
+      <p>Els camps marcats com a opcionals es poden deixar en blanc. Amb el fitxer GPX, la fitxa mostrarà el dibuix del recorregut i l’altimetria.</p>
+      <div class="grid2">
+        <div class="field" data-f="date"><label for="fDate">Data i hora</label><input type="datetime-local" id="fDate" value="${esc(dateVal)}" ${r ? '' : `min="${toLocalInput(new Date())}"`}><span class="err" hidden></span></div>
+        <div class="field"><label for="fOrg">Organitzador/a</label>
+          ${users ? `<select id="fOrg">${users.filter((x) => !x.blocked || x.id === v.organizerId).map((x) => `<option value="${esc(x.id)}" ${x.id === v.organizerId ? 'selected' : ''}>${esc(x.username)} (${esc(x.name)})</option>`).join('')}</select><span class="hint">Com a administració, el pots canviar.</span>`
+            : `<input type="text" id="fOrg" value="${esc(orgName(v))}" readonly>`}</div>
+      </div>
+      <div class="field" data-f="title"><label for="fTitle">Títol</label><input type="text" id="fTitle" maxlength="90" value="${esc(v.title)}" placeholder="Ex.: Gravel Osona i el Ter"><span class="err" hidden></span></div>
+      <div class="field" data-f="description"><span class="lab" id="fDescL">Descripció</span>
+        <div class="rte"><div class="rte-bar" role="toolbar" aria-label="Format del text">
+          <button type="button" data-cmd="bold" aria-pressed="false" title="Negreta (Ctrl+B)"><b>B</b><span class="sr">Negreta</span></button>
+          <button type="button" data-cmd="insertUnorderedList" aria-pressed="false" title="Llista de punts"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="3.5" cy="4.5" r="1.6" fill="currentColor"/><circle cx="3.5" cy="9" r="1.6" fill="currentColor"/><circle cx="3.5" cy="13.5" r="1.6" fill="currentColor"/><path d="M7.5 4.5h8M7.5 9h8M7.5 13.5h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Llista</button>
+          <button type="button" data-cmd="insertOrderedList" aria-pressed="false" title="Llista numerada"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><text x="1" y="6.5" font-size="5.5" font-weight="700" fill="currentColor">1</text><text x="1" y="11" font-size="5.5" font-weight="700" fill="currentColor">2</text><text x="1" y="15.5" font-size="5.5" font-weight="700" fill="currentColor">3</text><path d="M7.5 4.5h8M7.5 9h8M7.5 13.5h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Numerada</button>
+        </div><div class="rte-area rich" id="fDesc" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="fDescL" data-placeholder="Recorregut, ritme, parades, què cal portar…">${cleanRich(v.description)}</div></div>
+        <span class="hint">Pots fer servir negreta i llistes. Quan enganxes text, es manté només el contingut.</span><span class="err" hidden></span></div>
+      <div class="field" data-f="image"><label for="fImg">Imatge de portada</label>
+        <div class="drop"><img id="fPrev" src="${esc(safeImg(v.image))}" alt="" ${v.image ? '' : 'hidden'}>
+          <div><input type="file" id="fImg" accept="image/*"><div class="hint" id="imgHint"></div></div></div><span class="err" hidden></span></div>
+      <div class="grid2">
+        <div class="field" data-f="track"><label for="fTrack">Web del track</label><input type="url" id="fTrack" value="${esc(v.trackSoon ? '' : v.track)}" placeholder="https://www.komoot.com/…" ${v.trackSoon ? 'disabled' : ''}>
+          <label class="check"><input type="checkbox" id="fSoon" ${v.trackSoon ? 'checked' : ''}>Properament: encara no tinc l’enllaç del track</label><span class="err" hidden></span></div>
+        <div class="field"><label for="fStart">Punt de sortida <span class="opt">(opcional)</span></label><input type="text" id="fStart" maxlength="160" value="${esc(v.start)}" placeholder="Ex.: Plaça Major, Vic"><span class="hint">Escriu-lo com el buscaries a Google Maps. <a id="fMap" target="_blank" rel="noopener" ${v.start ? `href="${esc(mapsLink(v.start))}"` : 'hidden'}>Comprova’l</a></span></div>
+      </div>
+      <div class="field" data-f="gpx"><label for="fGpx">Fitxer GPX del track <span class="opt">(opcional, recomanat)</span></label>
+        <div class="drop" id="gpxBox"></div><span class="err" hidden></span></div>
+      <div class="field" data-f="province"><label for="fProv">Província</label><select id="fProv"><option value="">Tria’n una</option>${PROV.map((p) => `<option ${p === v.province ? 'selected' : ''}>${p}</option>`).join('')}</select><span class="err" hidden></span></div>
+      <fieldset class="field" data-f="level"><legend>Dificultat</legend>
+        <div class="levels">${LEV.map((l, i) => `<label><input type="radio" name="lev" value="${i}" ${i === v.level ? 'checked' : ''}>${blaze(i, false)}${l}</label>`).join('')}</div><span class="err" hidden></span></fieldset>
+      <div class="formactions"><a class="btn ghost" href="${r ? '#sortida-' + esc(rideKey(r)) : '#inici'}">Cancel·la</a><button class="btn" type="submit" id="fSave">${r ? 'Desa els canvis' : 'Publica la sortida'}</button></div>
+    </form></div>`;
+  const ed = $('#fDesc');
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* navegadors antics */ }
+  const syncBar = () => { if (!ed.isConnected) { document.removeEventListener('selectionchange', syncBar); return; } $$('.rte-bar button').forEach((b) => { let on = false; try { on = document.queryCommandState(b.dataset.cmd); } catch (e) {} b.setAttribute('aria-pressed', String(on && ed.contains(document.getSelection()?.anchorNode))); }); };
+  $$('.rte-bar button').forEach((b) => {
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => { if (document.activeElement !== ed) ed.focus(); document.execCommand(b.dataset.cmd, false, null); syncBar(); });
+  });
+  ed.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && /^[iu]$/i.test(e.key)) e.preventDefault(); });
+  ed.addEventListener('paste', (e) => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text/plain'); document.execCommand('insertText', false, t); });
+  ed.addEventListener('drop', (e) => e.preventDefault());
+  // Sempre hi ha d’haver un paràgraf on escriure, perquè negreta i llistes s’apliquin bé
+  const ensureBlock = () => {
+    if (ed.innerHTML.replace(/<br>|\s/g, '')) return;
+    ed.innerHTML = '<p><br></p>';
+    const rg = document.createRange(); rg.setStart(ed.firstChild, 0); rg.collapse(true);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+  };
+  ed.addEventListener('focus', ensureBlock);
+  ed.addEventListener('blur', () => { if (!plainText(ed.innerHTML)) ed.innerHTML = ''; });
+  ['keyup', 'mouseup', 'input'].forEach((ev) => ed.addEventListener(ev, syncBar));
+  document.addEventListener('selectionchange', syncBar);
+  $('#fSoon').addEventListener('change', (e) => { const t = $('#fTrack'); t.disabled = e.target.checked; if (e.target.checked) setErr('track', ''); else t.focus(); });
+  const drawGpx = () => {
+    $('#gpxBox').innerHTML = trackData
+      ? `${GCTrack.miniSvg(trackData)}<div class="info"><b>${esc(GCTrack.summary(trackData))}</b><span class="hint">Track desat de forma simplificada (${trackData.pts.length} punts).</span><br><button type="button" class="textlink" id="gpxDel">Treu el track</button> <label class="textlink" for="fGpx">Canvia’l</label><input type="file" id="fGpx" accept=".gpx,application/gpx+xml" hidden></div>`
+      : `<div><input type="file" id="fGpx" accept=".gpx,application/gpx+xml"><div class="hint">Exporta’l des de Komoot, Wikiloc, Strava o el teu GPS. Es processa al navegador: no es puja el fitxer sencer.</div></div>`;
+    $('#gpxDel')?.addEventListener('click', () => { trackData = null; drawGpx(); });
+    $('#fGpx').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        if (f.size > 15 * 1024 * 1024) throw new Error('El fitxer GPX és massa gran (màxim 15 MB).');
+        trackData = GCTrack.parseGpx(await f.text()); setErr('gpx', ''); drawGpx();
+      } catch (err) { setErr('gpx', err.message && /GPX|track|fitxer/i.test(err.message) ? err.message : 'No s’ha pogut llegir el GPX.'); }
+    });
+  };
+  drawGpx();
+
+  $('#fStart').addEventListener('input', (e) => { const a = $('#fMap'); const q = e.target.value.trim(); a.hidden = !q; if (q) a.href = mapsLink(q); });
+  $('#fImg').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      newBlob = await compressImage(f);
+      const p = $('#fPrev'); p.src = await blobToDataUrl(newBlob); p.hidden = false;
+      $('#imgHint').textContent = `Imatge preparada: ${Math.round(newBlob.size / 1024)} KB.`; setErr('image', '');
+    } catch (err) { newBlob = null; setErr('image', 'No s’ha pogut llegir la imatge. Prova amb un JPG o PNG.'); }
+  });
+  $('#rf').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = {
+      date: $('#fDate').value, title: $('#fTitle').value.trim(), description: cleanRich(ed.innerHTML),
+      track: $('#fTrack').value.trim(), trackSoon: $('#fSoon').checked, start: $('#fStart').value.trim(), province: $('#fProv').value,
+      level: Number(document.querySelector('input[name=lev]:checked')?.value ?? -1),
+      organizerId: users ? $('#fOrg').value : v.organizerId,
+      trackData,
+    };
+    const errs = {};
+    if (!d.date) errs.date = 'Indica la data i l’hora.';
+    else if ((!r || d.date !== dateVal) && new Date(d.date).getTime() < Date.now()) errs.date = 'La data ha de ser futura.';
+    if (d.title.length < 3) errs.title = 'Posa un títol a la sortida (mínim 3 caràcters).';
+    const descLen = plainText(d.description).length;
+    if (descLen < 10) errs.description = 'Explica com serà la sortida (mínim 10 caràcters).';
+    else if (d.description.length > 8000) errs.description = 'La descripció és massa llarga. Escurça-la una mica.';
+    if (!newBlob && !v.imagePath) errs.image = 'Afegeix una imatge de portada.';
+    if (d.trackSoon) d.track = '';
+    else if (!d.track) errs.track = 'Afegeix l’enllaç al track o marca «Properament».';
+    else if (!/^https:\/\/\S+\.\S+$/i.test(d.track)) errs.track = 'L’enllaç ha de començar per https://';
+    if (!d.province) errs.province = 'Tria una província.';
+    if (d.level < 0) errs.level = 'Tria el nivell de dificultat.';
+    ['date', 'title', 'description', 'image', 'track', 'province', 'level'].forEach((k) => setErr(k, errs[k] || ''));
+    const first = Object.keys(errs)[0];
+    if (first) { document.querySelector(`[data-f="${first}"]`).scrollIntoView({ block: 'center' }); return; }
+    busy($('#fSave'), async () => {
+      let uploaded = null;
+      try {
+        d.imagePath = v.imagePath;
+        if (newBlob) { uploaded = await store.uploadImage(newBlob); d.imagePath = uploaded; }
+        const savedId = await store.saveRide(d, r?.id, u.id);
+        if (uploaded && v.imagePath && v.imagePath !== uploaded) store.removeImage(v.imagePath).catch(() => {});
+        toast(r ? 'Canvis desats.' : 'Sortida publicada.');
+        location.hash = '#sortida-' + savedId;
+      } catch (err) {
+        if (uploaded) store.removeImage(uploaded).catch(() => {});
+        toast(errText(err));
+      }
+    });
+  });
+}
+function setErr(k, msg) {
+  const f = document.querySelector(`[data-f="${k}"]`); if (!f) return;
+  const e = f.querySelector('.err'); e.textContent = msg; e.hidden = !msg; f.classList.toggle('bad', !!msg);
+}
+
+/* ---------------- Administració ---------------- */
+let adminQuery = '';
+async function admin(my) {
+  if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
+  const [users, rides] = await Promise.all([store.adminUsers(), store.listRides()]);
+  if (my !== seq) return;
+  const q = adminQuery.toLowerCase();
+  const shown = users.filter((x) => !q || [x.username, x.name, x.email].some((f) => (f || '').toLowerCase().includes(q)));
+  const upcoming = rides.filter(isUpcoming);
+  $('#app').innerHTML = `<div class="wrap">
+    <div class="pagehead"><h1>Administració</h1><p>Gestiona les persones de la comunitat i totes les sortides.</p></div>
+    <div class="stats"><div><b>${users.length}</b>persones registrades</div><div><b>${upcoming.length}</b>sortides previstes</div><div><b>${upcoming.reduce((n, r) => n + r.count, 0)}</b>inscripcions a sortides previstes</div><div><b>${users.filter((x) => x.blocked).length}</b>comptes bloquejats</div></div>
+    <h2 class="section-title">Usuaris</h2>
+    <input class="search" id="uq" type="search" placeholder="Cerca per usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca usuaris">
+    <div class="tablewrap"><table><thead><tr><th>Usuari</th><th>Nom i cognoms</th><th>Correu</th><th>Rol</th><th>Estat</th><th>Sortides</th><th></th></tr></thead><tbody>
+      ${shown.map((x) => `<tr><td><b>${esc(x.username)}</b>${x.id === ME.id ? ' (tu)' : ''}</td><td>${esc(x.name)}</td><td>${esc(x.email)}</td>
+        <td><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''} aria-label="Rol de ${esc(x.username)}"><option value="user" ${x.role === 'user' ? 'selected' : ''}>Usuari registrat</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></td>
+        <td>${x.blocked ? '<span class="st blocked">Bloquejat</span>' : '<span class="st">Actiu</span>'}</td>
+        <td>${x.rides}</td>
+        <td>${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button>`}</td></tr>`).join('') || '<tr><td colspan="7">Cap usuari coincideix amb la cerca.</td></tr>'}
+    </tbody></table></div>
+    <h2 class="section-title">Sortides</h2>
+    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th></th></tr></thead><tbody>
+      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td>
+        <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="5">Encara no hi ha sortides.</td></tr>'}
+    </tbody></table></div></div>`;
+  let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
+  $$('[data-role]').forEach((s) => s.addEventListener('change', async () => {
+    try { await store.adminSetUser(s.dataset.role, { role: s.value }); toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
+  }));
+  $$('[data-block]').forEach((b) => b.addEventListener('click', async () => {
+    const blocked = b.dataset.blocked === 'true';
+    if (!blocked && !await confirmDlg(`Vols bloquejar ${b.dataset.name}? Podrà consultar sortides, però no apuntar-s’hi, comentar ni proposar-ne.`, 'Bloqueja')) return;
+    try { await store.adminSetUser(b.dataset.block, { blocked: !blocked }); toast(blocked ? 'Compte desbloquejat.' : 'Compte bloquejat.'); route(true); } catch (err) { toast(errText(err)); }
+  }));
+  $$('[data-del]').forEach((b) => b.addEventListener('click', () => deleteRide(rides.find((r) => r.id === b.dataset.del))));
+  if (adminQuery) { const i = $('#uq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
+
+/* ---------------- Privacitat ---------------- */
+const PRIVACY_UPDATED = '16 de desembre de 2026';
+function privacy() {
+  const mail = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(CFG.CONTACT_EMAIL || '') ? CFG.CONTACT_EMAIL : '';
+  const contact = mail ? `escrivint a <a href="mailto:${esc(mail)}">${esc(mail)}</a>` : 'a través del formulari de contacte de <a href="https://www.gravelcatalunya.com/" target="_blank" rel="noopener">www.gravelcatalunya.com</a>';
+  const sec = (n, t, body) => `<section><h2>${n}. ${t}</h2>${body}</section>`;
+  $('#app').innerHTML = `<div class="wrap"><article class="legal">
+    <h1>Privacitat de l’app de sortides</h1>
+    <p class="legal-lead">Aquesta política explica quines dades tractem quan crees un compte a l’app de sortides de Gravel Catalunya i què en fem. Complementa la informació legal de <a href="https://www.gravelcatalunya.com/" target="_blank" rel="noopener">www.gravelcatalunya.com</a>.</p>
+    ${sec(1, 'Qui és responsable de les dades', `<p>La comunitat <strong>Gravel Catalunya</strong> és la responsable del tractament de les dades personals de l’app de sortides. Pots contactar-hi per a qualsevol qüestió de privacitat ${contact}.</p>`)}
+    ${sec(2, 'Quines dades tractem', `<ul>
+      <li><strong>Dades del compte:</strong> nom i cognoms, nom d’usuari (àlies), correu electrònic i contrasenya. La contrasenya es desa xifrada i ningú de l’organització la pot veure.</li>
+      <li><strong>Activitat a l’app:</strong> les sortides que proposes (amb la imatge i el track que hi afegeixis), les sortides on t’apuntes i els comentaris que escrius.</li>
+      <li><strong>Consentiment:</strong> la data i l’hora en què vas acceptar aquesta política.</li>
+      <li><strong>Dades tècniques de seguretat:</strong> registres d’accés al compte i la verificació antirobots que es fa en entrar o registrar-se.</li>
+    </ul>`)}
+    ${sec(3, 'Per a què les fem servir', `<p>Fem servir les dades només per gestionar el teu compte, organitzar les sortides de la comunitat (inscripcions, comentaris i propostes) i enviar-te els correus imprescindibles del compte, com la confirmació del registre o la recuperació de la contrasenya. No les fem servir per a publicitat ni per fer perfils.</p>`)}
+    ${sec(4, 'Base legal', `<p>Tractem les dades perquè ens demanes crear un compte i fer servir l’app (execució del servei que sol·licites, article 6.1.b del RGPD) i amb el consentiment que dones en registrar-te (article 6.1.a). Les dades tècniques de seguretat es tracten per l’interès legítim de protegir l’app i els comptes contra els abusos (article 6.1.f).</p>`)}
+    ${sec(5, 'Què veuen les altres persones', `<ul>
+      <li><strong>Qualsevol visitant</strong> veu el nom d’usuari de qui organitza cada sortida i quantes persones s’hi han apuntat.</li>
+      <li><strong>Les persones registrades</strong> veuen, a més, el nom d’usuari de qui s’apunta a cada sortida i els comentaris amb el seu autor.</li>
+      <li><strong>El teu nom i cognoms i el teu correu</strong> no es mostren mai públicament. Només els veu l’administració de la comunitat, per gestionar els comptes.</li>
+    </ul>`)}
+    ${sec(6, 'Durant quant de temps les guardem', `<p>Guardem les dades mentre el teu compte existeixi. Quan l’esborres, se suprimeixen de manera definitiva el compte, el nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen al calendari sense el teu nom. Les còpies de seguretat del proveïdor de la base de dades s’eliminen automàticament al cap d’un temps limitat.</p>`)}
+    ${sec(7, 'Qui ens ajuda a prestar el servei', `<p>No cedim les dades a ningú. Per fer funcionar l’app fem servir aquests proveïdors, que només hi accedeixen per prestar-nos el servei:</p>
+    <ul>
+      <li><strong>Supabase:</strong> base de dades, comptes i imatges.</li>
+      <li><strong>GitHub Pages:</strong> allotjament de la web.</li>
+      <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
+      <li><strong>El proveïdor de correu</strong> que envia els missatges del compte.</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP.</li>
+    </ul>`)}
+    ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
+    <ul>
+      <li>Pots <strong>canviar el nom i el nom d’usuari</strong> i <strong>esborrar el compte</strong> en qualsevol moment des de <a href="#compte">El meu compte</a>.</li>
+      <li>Per a la resta de drets, o si vols una còpia de les teves dades, contacta-hi ${contact}.</li>
+      <li>Si creus que no hem tractat bé les teves dades, pots presentar una reclamació a l’Agència Espanyola de Protecció de Dades (<a href="https://www.aepd.es" target="_blank" rel="noopener">www.aepd.es</a>).</li>
+    </ul>`)}
+    ${sec(9, 'Edat mínima', `<p>Per crear un compte cal tenir 14 anys o més, l’edat a partir de la qual la llei permet consentir el tractament de les dades personals.</p>`)}
+    ${sec(10, 'Emmagatzematge al navegador', `<p>L’app desa al teu navegador la sessió iniciada perquè no hagis d’entrar cada vegada. És una dada tècnica imprescindible i no s’utilitza per fer seguiment. No fem servir galetes de publicitat ni d’analítica.</p>`)}
+    ${sec(11, 'Canvis en aquesta política', `<p>Si canviem aquesta política, ho indicarem en aquesta pàgina amb la data d’actualització.</p>`)}
+    <p class="legal-date">Última actualització: ${PRIVACY_UPDATED}</p>
+    <div class="legal-foot"><a class="btn" href="#inici">Torna a les sortides</a></div>
+  </article></div>`;
+  document.title = 'Privacitat | Sortides Gravel Catalunya';
+}
+
+/* ---------------- El meu compte ---------------- */
+async function account(my) {
+  if (!ME) {
+    $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>El meu compte</h1><p>Entra per veure i gestionar el teu compte.</p><button class="btn" id="aLogin">Entra</button></div></div>`;
+    $('#aLogin').addEventListener('click', () => openLogin()); return;
+  }
+  if (my !== seq) return;
+  $('#app').innerHTML = `<div class="wrap">
+    <div class="pagehead"><h1>El meu compte</h1><p>Les teves dades a Gravel Catalunya.</p></div>
+    <form class="formcard" id="pf" novalidate>
+      <div class="grid2">
+        ${usernameField(ME.username)}
+        <div class="field"><label for="aName">Nom i cognoms</label><input type="text" id="aName" maxlength="60" autocomplete="name" value="${esc(ME.name)}"><span class="hint">Privat: només el veu l’administració.</span></div>
+      </div>
+      <div class="field"><label for="pMail">Correu electrònic</label><input type="email" id="pMail" value="${esc(ME.email || '')}" readonly></div>
+      <p class="err" id="lErr" hidden></p>
+      <div class="formactions">${DEMO ? '' : '<button type="button" class="btn ghost" id="pPass">Canvia la contrasenya</button>'}<button class="btn" type="submit" id="pSave">Desa els canvis</button></div>
+    </form>
+    <section class="formcard danger-zone">
+      <h2 class="section-title">Esborra el compte</h2>
+      <p>Si esborres el compte, se suprimeixen de manera definitiva el teu nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen, sense el teu nom, perquè l’administració les pugui reassignar. Aquesta acció no es pot desfer.</p>
+      <button class="btn danger" id="pDel">Esborra el meu compte</button>
+    </section></div>`;
+  const userOk = wireUsername(ME.username);
+  $('#pPass')?.addEventListener('click', () => openNewPassword());
+  $('#pf').addEventListener('submit', (e) => {
+    e.preventDefault(); $('#lErr').hidden = true;
+    const name = $('#aName').value.trim(), username = $('#aUser').value;
+    if (name.length < 2) return showLErr('Escriu el teu nom i cognoms.');
+    const u = userOk(); if (u !== true) return showLErr(u);
+    busy($('#pSave'), async () => {
+      try { await store.updateProfile(ME.id, { name, username }); ME = await store.me(); toast('Dades desades.'); route(true); }
+      catch (err) { showLErr(errText(err)); }
+    });
+  });
+  $('#pDel').addEventListener('click', () => openDeleteAccount());
+}
+function openDeleteAccount() {
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg"><h2>Esborra el compte</h2>
+    <p>Aquesta acció és definitiva. Per confirmar-ho, escriu el teu nom d’usuari: <b>${esc(ME.username)}</b></p>
+    <form id="delF" novalidate>${field('delU', 'Nom d’usuari', 'text', 'autocomplete="off" autocapitalize="none" spellcheck="false"')}
+    <p class="err" id="lErr" hidden></p>
+    <div class="row"><button type="button" class="btn ghost" id="delNo">Cancel·la</button><button class="btn danger" type="submit" id="delYes" disabled>Esborra definitivament</button></div></form></div>`;
+  dlg.showModal();
+  const inp = $('#delU'), yes = $('#delYes');
+  inp.addEventListener('input', () => { yes.disabled = inp.value.trim().toLowerCase() !== ME.username; });
+  $('#delNo').addEventListener('click', () => dlg.close());
+  $('#delF').addEventListener('submit', (e) => {
+    e.preventDefault(); if (yes.disabled) return;
+    busy(yes, async () => {
+      try { await store.deleteAccount(); ME = null; dlg.close(); toast('El teu compte s’ha esborrat.'); location.hash = '#inici'; route(); }
+      catch (err) { showLErr(errText(err)); }
+    });
+  });
+}
+
+/* ---------------- Diàlegs ---------------- */
+const dlg = $('#dlg');
+function confirmDlg(text, okLabel) {
+  return new Promise((res) => {
+    dlg.innerHTML = `<div class="dlg"><h2>Confirma-ho</h2><p></p><div class="row"><button class="btn ghost" id="cNo">Cancel·la</button><button class="btn danger" id="cYes"></button></div></div>`;
+    dlg.querySelector('p').textContent = text; $('#cYes').textContent = okLabel;
+    let done = false; const fin = (v) => { if (done) return; done = true; if (dlg.open) dlg.close(); res(v); };
+    $('#cNo').onclick = () => fin(false); $('#cYes').onclick = () => fin(true); dlg.onclose = () => fin(false);
+    dlg.showModal();
+  });
+}
+function field(id, label, type, extra = '') {
+  return `<div class="field"><label for="${id}">${label}</label><input type="${type}" id="${id}" ${extra}></div>`;
+}
+/* Cloudflare Turnstile: protecció contra registres automàtics */
+let tsP = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve();
+  if (tsP) return tsP;
+  tsP = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    sc.async = true; sc.onload = () => res(); sc.onerror = () => { tsP = null; rej(new Error('turnstile')); };
+    document.head.appendChild(sc);
+  });
+  return tsP;
+}
+function captcha(box) {
+  const st = { token: '', id: null };
+  if (!CFG.TURNSTILE_SITE_KEY || DEMO || !box) return { need: false, get: () => '', reset() {} };
+  loadTurnstile().then(() => {
+    if (!box.isConnected) return;
+    st.id = window.turnstile.render(box, {
+      sitekey: CFG.TURNSTILE_SITE_KEY, language: 'ca', appearance: 'interaction-only', size: 'flexible',
+      callback: (t) => { st.token = t; }, 'expired-callback': () => { st.token = ''; }, 'error-callback': () => { st.token = ''; },
+    });
+  }).catch(() => { box.innerHTML = '<p class="err">No s’ha pogut carregar la verificació. Revisa la connexió.</p>'; });
+  return { need: true, get: () => st.token, reset() { st.token = ''; if (st.id != null && window.turnstile) window.turnstile.reset(st.id); } };
+}
+
+function privacyCheck() {
+  const url = safeUrl(CFG.PRIVACY_URL) || (location.href.split('#')[0] + '#privacitat');
+  return `<label class="check" style="margin-bottom:14px"><input type="checkbox" id="aPriv" required>
+    <span>Tinc 14 anys o més i he llegit i accepto la <a href="${esc(url)}" target="_blank" rel="noopener">política de privacitat</a>.</span></label>`;
+}
+function usernameField(value = '') {
+  return `<div class="field"><label for="aUser">Nom d’usuari</label><input type="text" id="aUser" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(value)}">
+    <span class="hint" id="aUserHint">És el nom que veurà la resta de la comunitat. Entre 3 i 20 caràcters: lletres, números, punt o guió baix.</span></div>`;
+}
+// Normalitza i comprova si l’àlies està lliure mentre s’escriu
+function wireUsername(currentOwn = '') {
+  const inp = $('#aUser'), hint = $('#aUserHint'); if (!inp) return () => true;
+  const base = hint.textContent; let state = currentOwn ? 'ok' : 'idle', t;
+  const check = () => {
+    clearTimeout(t); const v = inp.value;
+    if (v === currentOwn && v) { state = 'ok'; hint.textContent = base; hint.className = 'hint'; return; }
+    if (!USERNAME_RE.test(v)) { state = 'bad'; hint.textContent = base; hint.className = 'hint'; return; }
+    state = 'checking'; hint.textContent = 'Comprovant…'; hint.className = 'hint';
+    t = setTimeout(async () => {
+      try {
+        const okU = await store.usernameAvailable(v);
+        if (inp.value !== v) return;
+        state = okU ? 'ok' : 'taken';
+        hint.textContent = okU ? `✓ «${v}» està disponible.` : `«${v}» ja està agafat. Prova’n un altre.`;
+        hint.className = okU ? 'hint okmsg' : 'err';
+      } catch (e) { state = 'ok'; hint.textContent = base; hint.className = 'hint'; }
+    }, 350);
+  };
+  inp.addEventListener('input', () => { const pos = inp.value.length; const n = toUsername(inp.value); if (n !== inp.value) { inp.value = n; inp.setSelectionRange(Math.min(pos, n.length), Math.min(pos, n.length)); } inp.dataset.touched = '1'; check(); });
+  const name = $('#aName');
+  name?.addEventListener('input', () => { if (!inp.dataset.touched && !currentOwn) { inp.value = toUsername(name.value); check(); } });
+  if (inp.value) check();
+  return () => {
+    if (!USERNAME_RE.test(inp.value)) return 'El nom d’usuari ha de tenir entre 3 i 20 caràcters: lletres, números, punt o guió baix.';
+    if (state === 'taken') return 'Aquest nom d’usuari ja existeix. Prova’n un altre.';
+    return true;
+  };
+}
+
+function openLogin(tab = 'in') {
+  dlg.onclose = null;
+  if (DEMO && tab === 'in') tab = 'demo';
+  const tabs = `<div class="tabs" role="tablist"><button role="tab" data-tab="in" aria-selected="${tab === 'in' || tab === 'demo'}">Entra</button><button role="tab" data-tab="up" aria-selected="${tab === 'up'}">Crea un compte</button></div>`;
+  const views = {
+    demo: `<p class="muted" style="margin-top:0">En mode demostració, tria un compte de prova. Amb Supabase connectat, aquí hi haurà correu i contrasenya.</p>
+      <div class="accounts">${DEMO ? store.demoAccounts().map((x) => `<button data-u="${esc(x.id)}" ${x.blocked ? 'disabled' : ''}><b>${esc(x.username)}</b><span>${x.blocked ? 'Compte bloquejat' : roleLabel(x.role)}</span></button>`).join('') : ''}</div>`,
+    in: `<form id="authF" novalidate>${field('aMail', 'Correu electrònic', 'email', 'autocomplete="email" required')}${field('aPass', 'Contrasenya', 'password', 'autocomplete="current-password" required')}
+      <div class="ts" id="ts"></div>
+      <p class="err" id="lErr" hidden></p><div class="row" style="justify-content:space-between;align-items:center"><button type="button" class="textlink" id="forgot">He oblidat la contrasenya</button><button class="btn" type="submit">Entra</button></div></form>`,
+    up: `<form id="authF" novalidate>
+      ${field('aName', 'Nom i cognoms', 'text', 'maxlength="60" autocomplete="name" required')}<p class="hint" style="margin:-12px 0 16px">Privat: només el veu l’administració de la comunitat.</p>
+      ${usernameField()}
+      ${field('aMail', 'Correu electrònic', 'email', 'autocomplete="email" required')}
+      ${DEMO ? '' : field('aPass', 'Contrasenya', 'password', 'autocomplete="new-password" minlength="8" required') + '<p class="hint" style="margin:-12px 0 16px">Mínim 8 caràcters.</p>'}
+      ${privacyCheck()}
+      <div class="ts" id="ts"></div>
+      <p class="err" id="lErr" hidden></p><div class="row"><button class="btn" type="submit">Crea el compte</button></div></form>`,
+    reset: `<form id="authF" novalidate><p class="muted" style="margin-top:0">T’enviarem un enllaç per triar una contrasenya nova.</p>${field('aMail', 'Correu electrònic', 'email', 'autocomplete="email" required')}
+      <div class="ts" id="ts"></div>
+      <p class="err" id="lErr" hidden></p><div class="row"><button type="button" class="btn ghost" id="toIn">Torna</button><button class="btn" type="submit">Envia l’enllaç</button></div></form>`,
+  };
+  dlg.innerHTML = `<div class="dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button>
+    <h2>${tab === 'up' ? 'Crea el teu compte' : tab === 'reset' ? 'Recupera l’accés' : 'Entra'}</h2>
+    ${tab !== 'reset' ? tabs : ''}${views[tab]}</div>`;
+  if (!dlg.open) dlg.showModal();
+  $('#dlgX').addEventListener('click', () => dlg.close());
+  $$('[data-tab]', dlg).forEach((b) => b.addEventListener('click', () => openLogin(b.dataset.tab)));
+  $$('[data-u]', dlg).forEach((b) => b.addEventListener('click', async () => { await store.demoSignIn(b.dataset.u); dlg.close(); }));
+  $('#forgot')?.addEventListener('click', () => openLogin('reset'));
+  $('#toIn')?.addEventListener('click', () => openLogin('in'));
+  const form = $('#authF'); if (!form) return;
+  const cap = captcha($('#ts'));
+  const userOk = tab === 'up' ? wireUsername() : () => true;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault(); $('#lErr').hidden = true;
+    const mail = $('#aMail').value.trim(), pass = $('#aPass')?.value || '', name = $('#aName')?.value.trim(), username = $('#aUser')?.value;
+    if (tab === 'up' && (!name || name.length < 2)) return showLErr('Escriu el teu nom i cognoms.');
+    if (tab === 'up') { const u = userOk(); if (u !== true) return showLErr(u); }
+    if (!/^\S+@\S+\.\S+$/.test(mail)) return showLErr('Escriu un correu electrònic vàlid.');
+    if (tab === 'up' && !DEMO && pass.length < 8) return showLErr('La contrasenya ha de tenir almenys 8 caràcters.');
+    if (tab === 'in' && !pass) return showLErr('Escriu la contrasenya.');
+    if (tab === 'up' && !$('#aPriv').checked) return showLErr('Per crear el compte has d’acceptar la política de privacitat.');
+    if (cap.need && !cap.get()) return showLErr('Espera un moment: estem comprovant que no ets un robot.');
+    busy(e.submitter, async () => {
+      try {
+        if (tab === 'in') { await store.signIn(mail, pass, cap.get()); dlg.close(); }
+        else if (tab === 'up') {
+          const res = await store.signUp({ name, username, email: mail, password: pass, captchaToken: cap.get() });
+          if (res.needsConfirmation) {
+            dlg.querySelector('.dlg').innerHTML = `<h2>Revisa el correu</h2><p>T’hem enviat un enllaç a <b>${esc(mail)}</b>. Obre’l per confirmar el compte i ja podràs entrar.</p><div class="row"><button class="btn" id="okC">D’acord</button></div>`;
+            $('#okC').addEventListener('click', () => dlg.close());
+          } else dlg.close();
+        } else {
+          await store.resetPassword(mail, cap.get());
+          dlg.querySelector('.dlg').innerHTML = `<h2>Revisa el correu</h2><p>Si hi ha un compte amb <b>${esc(mail)}</b>, hi rebràs un enllaç per canviar la contrasenya.</p><div class="row"><button class="btn" id="okC">D’acord</button></div>`;
+          $('#okC').addEventListener('click', () => dlg.close());
+        }
+      } catch (err) { cap.reset(); showLErr(errText(err)); }
+    });
+  });
+}
+function showLErr(m) { const e = $('#lErr'); if (e) { e.textContent = m; e.hidden = false; } }
+function openNewPassword() {
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg"><h2>Contrasenya nova</h2><p>Tria una contrasenya nova per al teu compte.</p>
+    <form id="npF" novalidate>${field('np', 'Contrasenya nova', 'password', 'autocomplete="new-password" minlength="8"')}<p class="err" id="lErr" hidden></p>
+    <div class="row"><button class="btn" type="submit">Desa la contrasenya</button></div></form></div>`;
+  if (!dlg.open) dlg.showModal();
+  $('#npF').addEventListener('submit', (e) => {
+    e.preventDefault(); const p = $('#np').value;
+    if (p.length < 8) return showLErr('Ha de tenir almenys 8 caràcters.');
+    busy(e.submitter, async () => { try { await store.setPassword(p); dlg.close(); toast('Contrasenya desada.'); } catch (err) { showLErr(errText(err)); } });
+  });
+}
+
+/* ---------------- Encaminament ---------------- */
+let seq = 0;
+async function route(keepScroll = false, quiet = false) {
+  const my = ++seq;
+  document.title = 'Sortides | Gravel Catalunya';
+  const h = location.hash.slice(1) || 'inici';
+  renderHeader();
+  if (!quiet && !keepScroll) $('#app').innerHTML = '<div class="loading">Carregant…</div>';
+  const y = window.scrollY;
+  try {
+    let m;
+    if ((m = h.match(/^sortida-([a-z0-9-]{1,100})$/i))) await detail(m[1].toLowerCase(), my);
+    else if (h === 'proposa') await form(null, my);
+    else if ((m = h.match(/^edita-([a-z0-9-]{1,100})$/i))) await form(m[1].toLowerCase(), my);
+    else if (h === 'administracio') await admin(my);
+    else if (h === 'compte') await account(my);
+    else if (h === 'privacitat') privacy();
+    else await home(my);
+  } catch (err) {
+    if (my !== seq) return;
+    $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty"><p>${esc(errText(err))}</p><button class="btn" id="retry">Torna-ho a provar</button></div></div>`;
+    $('#retry').addEventListener('click', () => route());
+  }
+  if (my === seq) window.scrollTo(0, keepScroll ? y : 0);
+}
+
+async function init() {
+  if (CFG.HOME_URL && safeUrl(CFG.HOME_URL)) $('#brand').href = CFG.HOME_URL;
+  if (CFG.TOPO_URL && safeUrl(CFG.TOPO_URL)) {
+    const t = new Image();
+    t.onload = () => { document.documentElement.style.setProperty('--topo-jpg', `url("${CFG.TOPO_URL}")`); document.documentElement.classList.add('topo-ok'); };
+    t.src = CFG.TOPO_URL;
+  }
+  const logo = $('#logo');
+  if (CFG.LOGO_URL) { logo.onerror = () => { logo.hidden = true; $('#brand').classList.add('nologo'); }; logo.src = CFG.LOGO_URL; }
+  else { logo.hidden = true; $('#brand').classList.add('nologo'); }
+  $('#social').innerHTML = (CFG.COMMUNITY_LINKS || []).filter(([, u]) => safeUrl(u)).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('') + '<a href="#privacitat">Privacitat</a>';
+  $('#menuBtn').addEventListener('click', () => { const o = $('#bar').classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', String(o)); });
+  store.onAuth(async (ev) => {
+    if (ev === 'INITIAL_SESSION' || ev === 'TOKEN_REFRESHED') return;
+    if (ev === 'PASSWORD_RECOVERY') openNewPassword();
+    try { ME = await store.me(); } catch (e) { ME = null; }
+    if (ev === 'SIGNED_IN' && ME) toast(`Hola, ${ME.username}!`);
+    route(true);
+  });
+  try { ME = await store.me(); } catch (e) { ME = null; }
+  if (/[?&](code|error)=/.test(location.search)) setTimeout(() => history.replaceState(null, '', location.pathname + location.hash), 1500);
+  window.addEventListener('hashchange', () => route());
+  route();
+}
+init();
+})();

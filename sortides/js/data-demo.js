@@ -1,0 +1,186 @@
+// Capa de dades de demostració: imita Supabase però desa al navegador.
+// Serveix per provar l’app sense configurar res.
+window.createDemoStore = function () {
+  const KEY = 'gc-sortides-demo-v7';
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (days, h, m) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const wait = (v) => new Promise((r) => setTimeout(() => r(v), 120));
+  const listeners = [];
+
+  function scene(a, b, h1, h2, h3, sun) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="800" height="400" fill="url(#s)"/><circle cx="590" cy="140" r="42" fill="${sun}"/><path d="M0 280 L110 200 L215 255 L345 145 L465 240 L575 172 L690 232 L800 192 V450 H0Z" fill="${h1}"/><path d="M0 333 Q200 273 400 320 T800 300 V450 H0Z" fill="${h2}"/><path d="M0 407 Q265 360 465 393 T800 380 V450 H0Z" fill="${h3}"/><path d="M345 450 C400 405 333 380 425 353 S533 327 506 318" stroke="#EFE6D2" stroke-width="8" fill="none" stroke-linecap="round" opacity=".9"/></svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  function synth(lat, lon, rKm, base, amp, seedN, loop = true) {
+    const raw = [], n = 420, span = loop ? Math.PI * 2 : Math.PI * 1.55;
+    for (let i = 0; i <= n; i++) {
+      const a = (span * i) / n;
+      const r = rKm * (1 + 0.28 * Math.sin(3 * a + seedN) + 0.12 * Math.sin(7 * a + seedN * 2) + 0.05 * Math.sin(17 * a));
+      const la = lat + (r / 111) * Math.sin(a), lo = lon + (r / (111 * Math.cos(lat * Math.PI / 180))) * Math.cos(a) - (loop ? r / (111 * Math.cos(lat * Math.PI / 180)) : 0);
+      const e = base + amp * (0.5 + 0.5 * Math.sin(2 * a + seedN)) + amp * 0.15 * Math.sin(9 * a + seedN);
+      raw.push([la, lo, e]);
+    }
+    if (loop) raw.push(raw[0]);
+    return window.GCTrack.fromPoints(raw);
+  }
+
+  // Mateix format d’adreça que genera la base de dades
+  const MCAT = ['gener', 'febrer', 'marc', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+  const slugOf = (dateIso, title, taken) => {
+    const d = new Date(dateIso);
+    const t = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const base = `${d.getDate()}-${MCAT[d.getMonth()]}-${d.getFullYear()}-${t}`.slice(0, 70).replace(/-+$/, '');
+    let c = base, n = 1; while (taken.includes(c)) c = `${base}-${++n}`; return c;
+  };
+
+  function seed() {
+    const users = [
+      { id: 'u1', name: 'Marta Puig', username: 'martagravel', email: 'marta@exemple.cat', role: 'admin', blocked: false },
+      { id: 'u2', name: 'Jordi Vilà', username: 'jordi.pedals', email: 'jordi@exemple.cat', role: 'user', blocked: false },
+      { id: 'u3', name: 'Laia Serra', username: 'laiaserra', email: 'laia@exemple.cat', role: 'user', blocked: false },
+      { id: 'u4', name: 'Pau Roca', username: 'pau_roca', email: 'pau@exemple.cat', role: 'user', blocked: true },
+    ];
+    let k = 0; const r = (o) => Object.assign({ id: 'r' + (++k), participants: [], comments: [] }, o);
+    const rides = [
+      r({ date: iso(3, 8, 30), title: 'Gravel Osona i el Ter', description: '<p>Sortida social circular des de Vic resseguint el <strong>Ter</strong> per pistes amples i camins de pagès. Ritme tranquil, parada per esmorzar a mig matí.</p><p><strong>Què cal portar</strong></p><ul><li>Llums davanter i darrere: a l’hivern el sol marxa d’hora.</li><li>Recanvis bàsics i una càmera.</li><li>Esmorzar o diners per al bar.</li></ul>', image: scene('#9FD8D3', '#E8F6F4', '#5E8F7C', '#3F6E5E', '#2A4F43', '#FFF1C9'), organizerId: 'u2', track: 'https://www.komoot.com', trackData: synth(41.93, 2.255, 7.5, 480, 180, 1), start: 'Plaça Major, Vic', province: 'Barcelona', level: 1, participants: ['u2', 'u3'] }),
+      r({ date: iso(7, 9, 0), title: 'Priorat entre vinyes i costers', description: '<p>Ruta per camins de vinya entre Falset, Gratallops i Porrera. Desnivell constant amb <strong>rampes curtes però dretes</strong>.</p><ol><li>Trobada a les 8:45 a la plaça.</li><li>Sortida puntual a les 9:00.</li><li>Dinar opcional a Porrera.</li></ol>', image: scene('#E9C9A0', '#F5E6D3', '#8C6A4F', '#6E5240', '#4E3A2E', '#FFF1CF'), organizerId: 'u1', track: 'https://www.komoot.com', trackData: synth(41.145, 0.82, 7, 300, 300, 2), start: 'Plaça de la Quartera, Falset', province: 'Tarragona', level: 2, participants: ['u1'] }),
+      r({ date: iso(10, 8, 0), title: 'Garrotxa volcànica', description: 'Volta tranquil·la per la Fageda d’en Jordà i els volcans de Santa Margarida i el Croscat. Ideal per a qui comença amb el gravel.', image: scene('#B9D3C2', '#E8F0EA', '#6E8F5C', '#4E7342', '#35552E', '#F7F0C8'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(42.18, 2.49, 5, 430, 120, 3), start: 'Parc Nou, Olot', province: 'Girona', level: 0, participants: ['u3', 'u2', 'u1'] }),
+      r({ date: iso(17, 7, 30), title: 'Serra del Montsec des d’Àger', description: 'Etapa llarga i exigent amb pujada per pista i baixada tècnica cap al pantà de Canelles. Aigua per a tot el dia: no hi ha fonts fiables.', image: scene('#A7B8D6', '#E4E9F2', '#7D7A86', '#5E5C68', '#403F49', '#FCE9C2'), organizerId: 'u2', track: 'https://www.komoot.com', start: 'Àger', cancelled: true, cancelReason: 'Previsió de pluja forta i vent a la serra. La tornarem a programar d’aquí a unes setmanes.', province: 'Lleida', level: 3 }),
+      r({ date: iso(31, 8, 0), title: 'Pirinexus en dues etapes', description: 'Bikepacking per la Pirinexus amb nit a Prats de Molló. Cal portar alforges i sac de dormir. Ritme alt i molt desnivell: només amb experiència en rutes llargues.', image: scene('#C9D9EC', '#F1F5FA', '#7593AE', '#58758F', '#3D566C', '#FFFFFF'), organizerId: 'u1', track: '', trackSoon: true, start: 'Estació de Girona', province: 'Fora de Catalunya', level: 4 }),
+      r({ date: iso(-9, 9, 0), title: 'Delta de l’Ebre en pla', description: 'Sortida de descoberta per les pistes dels arrossars i les llacunes.', image: scene('#F2D6A8', '#FBEEDC', '#B9A36A', '#8E8B54', '#6A7440', '#FFF6DE'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(40.72, 0.72, 6, 2, 4, 6), start: 'Deltebre', province: 'Tarragona', level: 0, participants: ['u3', 'u2'], comments: [{ id: 'c1', userId: 'u2', text: 'Quin vent de cara a la tornada! Bona sortida igualment.', at: iso(-8, 18, 0) }] }),
+    ];
+    rides.forEach((x, i) => { x.slug = slugOf(x.date, x.title, rides.slice(0, i).map((y) => y.slug)); });
+    return { users, rides, session: null };
+  }
+
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { S = seed(); }
+  const save = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch (e) { throw new Error('El navegador no té prou espai per desar la imatge.'); }
+  };
+  const nameOf = (id) => S.users.find((u) => u.id === id)?.username || '';
+  const current = () => S.users.find((u) => u.id === S.session) || null;
+  const emit = (ev) => listeners.forEach((cb) => setTimeout(() => cb(ev), 0));
+  const deny = (m) => { const e = new Error(m); e.code = '42501'; throw e; };
+  const active = () => { const u = current(); return u && !u.blocked ? u : null; };
+  const isAdmin = () => active()?.role === 'admin';
+
+  const RESERVED = (u) => /(^|[._])(admin|administracio|administrador|moderador|moderacio|suport|oficial|staff|root)([._]|$)/.test(u) || u.replace(/[._]/g, '').includes('gravelcatalunya');
+  const mapRide = (r) => ({
+    id: r.id, slug: r.slug, date: r.date, title: r.title, description: r.description, imagePath: r.image, image: r.image,
+    organizerId: r.organizerId, organizerName: nameOf(r.organizerId), track: r.track, start: r.start || '',
+    province: r.province, level: r.level, count: r.participants.length, trackSoon: !!r.trackSoon, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
+    thumb: r.trackData ? window.GCTrack.thumbPath(r.trackData) : '',
+    trackData: r.trackData || null, km: r.trackData?.km ?? null, up: r.trackData?.up ?? null,
+  });
+
+  return {
+    mode: 'demo',
+    demoAccounts: () => S.users.map((u) => ({ ...u })),
+    async demoSignIn(id) { S.session = id; save(); emit('SIGNED_IN'); },
+    resetDemo() { S = seed(); save(); emit('SIGNED_OUT'); },
+    async me() { const u = current(); return wait(u ? { ...u } : null); },
+    onAuth(cb) { listeners.push(cb); },
+    async usernameAvailable(u) { return wait(/^[a-z0-9_.]{3,20}$/.test(u) && !RESERVED(u) && !S.users.some((x) => x.username === u)); },
+    async signUp({ name, username, email }) {
+      if (S.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new Error('Ja hi ha un compte amb aquest correu.');
+      if (S.users.some((u) => u.username === username)) throw new Error('username_taken');
+      const u = { id: uid(), name, username, email, role: 'user', blocked: false, privacyAcceptedAt: new Date().toISOString() };
+      S.users.push(u); S.session = u.id; save(); emit('SIGNED_IN');
+      return { needsConfirmation: false };
+    },
+    async signIn(email) {
+      const u = S.users.find((x) => x.email.toLowerCase() === email.toLowerCase());
+      if (!u) throw new Error('Invalid login credentials');
+      S.session = u.id; save(); emit('SIGNED_IN');
+    },
+    async updateProfile(id, patch) {
+      if (patch.username && S.users.some((u) => u.username === patch.username && u.id !== id)) throw new Error('username_taken');
+      if (patch.username && RESERVED(patch.username) && current()?.role !== 'admin' && patch.username !== current()?.username) throw new Error('username_reserved');
+      Object.assign(S.users.find((u) => u.id === id), patch); save(); return wait();
+    },
+    async deleteAccount() {
+      const me = current(); if (!me) deny('Cal haver entrat.');
+      if (me.role === 'admin' && !S.users.some((u) => u.role === 'admin' && u.id !== me.id && !u.blocked)) throw new Error('last_admin');
+      S.rides.forEach((r) => {
+        r.participants = r.participants.filter((p) => p !== me.id);
+        r.comments = r.comments.filter((c) => c.userId !== me.id);
+        if (r.organizerId === me.id) r.organizerId = null;
+      });
+      S.users = S.users.filter((u) => u.id !== me.id); S.session = null; save(); emit('SIGNED_OUT'); return wait();
+    },
+    async resetPassword() { return wait(); },
+    async setPassword() { return wait(); },
+    async signOut() { S.session = null; save(); emit('SIGNED_OUT'); },
+
+    async listRides() { return wait(S.rides.map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
+    async getRide(key, loggedIn) {
+      const r = S.rides.find((x) => x.slug === key || x.id === key);
+      if (!r) return wait(null);
+      const ride = mapRide(r);
+      ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
+      ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
+      return wait(ride);
+    },
+    async uploadImage(blob) {
+      return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+    },
+    async removeImage() {},
+    async saveRide(d, id, meId) {
+      const u = active(); if (!u) deny('Has d’entrar per fer això.');
+      const fields = { date: new Date(d.date).toISOString(), title: d.title, description: d.description, image: d.imagePath, organizerId: d.organizerId, track: d.trackSoon ? '' : d.track, trackSoon: !!d.trackSoon, trackData: d.trackData || null, start: d.start, province: d.province, level: d.level };
+      if (id) {
+        const r = S.rides.find((x) => x.id === id);
+        if (!isAdmin() && r.organizerId !== u.id) deny('No pots editar aquesta sortida.');
+        if (!isAdmin()) fields.organizerId = r.organizerId;
+        const prev = { ...r }; Object.assign(r, fields);
+        try { save(); } catch (e) { Object.assign(r, prev); throw e; }
+        return wait(r.slug);
+      }
+      if (!isAdmin()) fields.organizerId = u.id;
+      const r = { id: uid(), slug: slugOf(fields.date, fields.title, S.rides.map((x) => x.slug)), ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] };
+      S.rides.push(r);
+      try { save(); } catch (e) { S.rides.pop(); throw e; }
+      return wait(r.slug);
+    },
+    async setCancelled(id, cancelled, reason) {
+      const u = active(), r = S.rides.find((x) => x.id === id);
+      if (!u || !(isAdmin() || r.organizerId === u.id)) deny('No permès.');
+      r.cancelled = cancelled; r.cancelReason = cancelled ? reason || '' : ''; save(); return wait();
+    },
+    async deleteRide(id) { if (!isAdmin()) deny('Només l’administració pot esborrar sortides.'); S.rides = S.rides.filter((r) => r.id !== id); save(); return wait(); },
+    async join(rideId, userId) {
+      const r = S.rides.find((x) => x.id === rideId);
+      if (!active() || new Date(r.date) < new Date() || r.cancelled) deny('No t’hi pots apuntar.');
+      if (!r.participants.includes(userId)) r.participants.push(userId); save(); return wait();
+    },
+    async leave(rideId, userId) { const r = S.rides.find((x) => x.id === rideId); r.participants = r.participants.filter((p) => p !== userId); save(); return wait(); },
+    async addComment(rideId, userId, text) {
+      if (!active()) deny('Has d’entrar per comentar.');
+      S.rides.find((x) => x.id === rideId).comments.push({ id: 'c' + uid(), userId, text, at: new Date().toISOString() }); save(); return wait();
+    },
+    async editComment(id, text) {
+      const me = active(); if (!me) deny('Has d’entrar per editar.');
+      S.rides.forEach((r) => r.comments.forEach((c) => { if (c.id === id) { if (c.userId !== me.id) deny('No permès.'); c.text = text; c.editedAt = new Date().toISOString(); } }));
+      save(); return wait();
+    },
+    async deleteComment(id) {
+      const me = active(); if (!me) deny('No permès.');
+      S.rides.forEach((r) => { r.comments = r.comments.filter((c) => c.id !== id || !(me.role === 'admin' || c.userId === me.id)); }); save(); return wait();
+    },
+    async adminUsers() {
+      if (!isAdmin()) deny('Només per a l’administració.');
+      return wait(S.users.map((u) => ({ ...u, rides: S.rides.filter((r) => r.organizerId === u.id).length })).sort((a, b) => a.username.localeCompare(b.username)));
+    },
+    async adminSetUser(id, patch) {
+      if (!isAdmin() || id === S.session) deny('No permès.');
+      const u = S.users.find((x) => x.id === id);
+      if (patch.role) u.role = patch.role;
+      if (typeof patch.blocked === 'boolean') u.blocked = patch.blocked;
+      save(); return wait();
+    },
+  };
+};
