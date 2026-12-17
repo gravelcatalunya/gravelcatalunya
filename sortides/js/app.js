@@ -732,9 +732,8 @@ function legalHTML() {
     ${sec(7, 'Qui ens ajuda a prestar el servei', `<p>No cedim les dades a ningú. Per fer funcionar l’app fem servir aquests proveïdors, que només hi accedeixen per prestar-nos el servei:</p>
     <ul>
       <li><strong>Supabase:</strong> base de dades, comptes i imatges.</li>
-      <li><strong>GitHub Pages:</strong> allotjament de la web i de les pàgines per compartir les sortides, que només contenen dades de la sortida.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
-      <li><strong>El proveïdor de correu</strong> que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
+      <li><strong>Brevo, proveïdor de correu</strong> que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
       <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP.</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
