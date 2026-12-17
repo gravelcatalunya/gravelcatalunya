@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ca"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icones de l’app</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#F4F6F7;color:#14161D;padding:24px}
+  main{max-width:720px;margin:0 auto}
+  h1{font-size:1.5rem;margin:0 0 8px}
+  p{line-height:1.6;color:#475569}
+  .row{display:flex;flex-wrap:wrap;gap:16px;margin:20px 0}
+  figure{margin:0;background:#fff;border:1px solid #DDE3E7;border-radius:14px;padding:12px;text-align:center}
+  canvas{display:block;width:120px;height:120px;border-radius:12px;margin-bottom:8px}
+  a{display:inline-block;background:#00BAAD;color:#0A0E17;font-weight:800;text-decoration:none;padding:8px 12px;border-radius:10px;font-size:.85rem}
+  .err{color:#B3261E;font-weight:700}
+</style></head>
+<body><main>
+<h1>Icones de l’app instal·lable</h1>
+<p>Aquesta pàgina fa les icones a partir del logotip de la web. Descarrega les quatre imatges i puja-les a la carpeta <code>icons/</code> de l’app, amb aquests mateixos noms. Només cal fer-ho una vegada.</p>
+<p>Logotip: <input id="src" value="/img/logo.png" size="34"> <button id="go">Torna-ho a fer</button></p>
+<p class="err" id="err" hidden></p>
+<div class="row" id="out"></div>
+</main>
+<script>
+const SPECS = [
+  { name: 'icon-192.png', size: 192, bg: '#1E212B', scale: 0.82, round: 0.22 },
+  { name: 'icon-512.png', size: 512, bg: '#1E212B', scale: 0.82, round: 0.22 },
+  { name: 'icon-maskable-512.png', size: 512, bg: '#1E212B', scale: 0.62, round: 0 },
+  { name: 'apple-touch-icon.png', size: 180, bg: '#1E212B', scale: 0.78, round: 0 },
+];
+function draw() {
+  const out = document.getElementById('out'), err = document.getElementById('err');
+  out.innerHTML = ''; err.hidden = true;
+  const img = new Image();
+  img.onload = () => SPECS.forEach((s) => {
+    const c = document.createElement('canvas'); c.width = c.height = s.size;
+    const x = c.getContext('2d');
+    if (s.round) { const r = s.size * s.round; x.beginPath(); x.roundRect(0, 0, s.size, s.size, r); x.clip(); }
+    x.fillStyle = s.bg; x.fillRect(0, 0, s.size, s.size);
+    const k = Math.min(s.size * s.scale / img.width, s.size * s.scale / img.height);
+    const w = img.width * k, h = img.height * k;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(img, (s.size - w) / 2, (s.size - h) / 2, w, h);
+    const f = document.createElement('figure');
+    const a = document.createElement('a'); a.textContent = 'Descarrega ' + s.name; a.download = s.name;
+    c.toBlob((b) => { a.href = URL.createObjectURL(b); }, 'image/png');
+    f.append(c, a); out.append(f);
+  });
+  img.onerror = () => { err.textContent = 'No s’ha pogut carregar el logotip. Obre aquesta pàgina des de la vostra web (no des de l’ordinador) o revisa l’adreça.'; err.hidden = false; };
+  img.src = document.getElementById('src').value;
+}
+document.getElementById('go').addEventListener('click', draw);
+draw();
+</script></body></html>

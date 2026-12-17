@@ -1,0 +1,65 @@
+// Genera una pàgina petita per a cada sortida (carpeta s/) amb les etiquetes
+// que llegeixen WhatsApp, Telegram i les xarxes per mostrar la vista prèvia
+// (títol, data i imatge). La pàgina redirigeix a la fitxa de l’app.
+// Ús: node eines/genera-pagines.mjs <carpeta de l’app>
+import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const dir = process.argv[2] || '.';
+const cfg = await readFile(join(dir, 'js/config.js'), 'utf8');
+const pick = (k) => (cfg.match(new RegExp(`${k}:\\s*'([^']*)'`)) || [])[1] || '';
+const URL_ = process.env.SUPABASE_URL || pick('SUPABASE_URL');
+const KEY = process.env.SUPABASE_ANON_KEY || pick('SUPABASE_ANON_KEY');
+if (!URL_ || !KEY) { console.log('config.js no té les claus de Supabase: no es genera res.'); process.exit(0); }
+
+const since = new Date(Date.now() - 365 * 864e5).toISOString();
+const res = await fetch(`${URL_}/rest/v1/rides?select=slug,title,date,start_place,province,distance_km,elevation_gain,difficulty,image_path,cancelled,description&date=gte.${since}&order=date.desc&limit=2000`, {
+  headers: { apikey: KEY, Authorization: KEY.startsWith('eyJ') ? `Bearer ${KEY}` : undefined },
+});
+if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
+const rides = await res.json();
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LEV = ['Fàcil', 'Moderat', 'Difícil', 'Molt difícil', 'Sols experts/es'];
+const fmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+const plain = (html) => String(html || '').replace(/<\/(p|li)>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const SLUG = /^[a-z0-9-]{1,100}$/;
+
+await mkdir(join(dir, 's'), { recursive: true });
+const keep = new Set();
+for (const r of rides) {
+  if (!SLUG.test(r.slug)) continue;
+  const img = r.image_path ? `${URL_}/storage/v1/object/public/ride-images/${r.image_path}` : 'https://www.gravelcatalunya.com/img/logo.png';
+  const facts = [fmt.format(new Date(r.date)), r.start_place || r.province,
+    r.distance_km ? `${String(r.distance_km).replace('.', ',')} km` : '', r.elevation_gain ? `↗ ${r.elevation_gain} m` : '', LEV[r.difficulty] || ''].filter(Boolean).join(' · ');
+  const title = `${r.cancelled ? 'ANUL·LADA · ' : ''}${r.title}`;
+  const desc = `${facts}. ${plain(r.description)}`.slice(0, 280);
+  const target = `../#sortida-${r.slug}`;
+  const html = `<!doctype html>
+<html lang="ca"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} | Gravel Catalunya</title>
+<meta name="description" content="${esc(desc)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Gravel Catalunya">
+<meta property="og:locale" content="ca_ES">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:image" content="${esc(img)}">
+<meta property="og:image:width" content="800">
+<meta property="og:image:height" content="400">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0;url=${esc(target)}">
+<link rel="icon" href="https://www.gravelcatalunya.com/img/logo.png">
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#F4F6F7;color:#14161D;display:grid;place-items:center;min-height:100vh}a{color:#00857B;font-weight:700}</style>
+</head><body><p><a href="${esc(target)}">Obre la sortida «${esc(r.title)}»</a></p>
+<script>location.replace(${JSON.stringify(target)});</script></body></html>
+`;
+  const file = `${r.slug}.html`;
+  keep.add(file);
+  const path = join(dir, 's', file);
+  const old = await readFile(path, 'utf8').catch(() => '');
+  if (old !== html) await writeFile(path, html);
+}
+for (const f of await readdir(join(dir, 's'))) if (f.endsWith('.html') && !keep.has(f)) await unlink(join(dir, 's', f));
+console.log(`Pàgines generades: ${keep.size}`);
