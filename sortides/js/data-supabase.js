@@ -141,6 +141,10 @@ window.createSupabaseStore = function (cfg) {
       if (!perks) { ok(await sb.from('ride_perks').delete().eq('ride_id', rideId).select('ride_id')); return; }
       ok(await sb.from('ride_perks').upsert({ ride_id: rideId, title: perks.title, partner: perks.partner || null, note: perks.note || null, items: perks.items }).select('ride_id').single());
     },
+    async setCollab(id, collab) {
+      const r = ok(await sb.from('rides').update({ is_collab: !!collab }).eq('id', id).select('is_collab').single());
+      if (!!r.is_collab !== !!collab) throw new Error('Només l’administració pot canviar-ho.');
+    },
     async setCancelled(id, cancelled, reason) {
       ok(await sb.from('rides').update({ cancelled, cancel_reason: cancelled ? (reason || null) : null }).eq('id', id).select('id').single());
     },

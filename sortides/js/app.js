@@ -350,7 +350,7 @@ async function detail(id, my) {
           ${r.start ? `<div><dt>Punt de sortida</dt><dd>${esc(r.start)}<br><a href="${esc(mapsLink(r.start))}" target="_blank" rel="noopener">Obre a Google Maps</a></dd>
             ${CFG.EMBED_MAP ? `<iframe class="map-embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa del punt de sortida" src="${esc(mapsEmbed(r.start))}"></iframe>` : ''}</div>` : ''}
         </dl>
-        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
+        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn ghost small" id="collabRide">${r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions'}</button><button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
         </div>
       </aside>
       <div class="dmain">
@@ -367,6 +367,12 @@ async function detail(id, my) {
   $('#needLogin2')?.addEventListener('click', () => openLogin());
   $('#needLogin3')?.addEventListener('click', () => openLogin());
   $('#editPerks')?.addEventListener('click', () => openPerks(r));
+  $('#collabRide')?.addEventListener('click', async (e) => {
+    busy(e.currentTarget, async () => {
+      try { await store.setCollab(r.id, !r.collab); toast(r.collab ? 'Ara surt a Sortides.' : 'Ara surt a Col·laboracions.'); route(true); }
+      catch (err) { toast(errText(err)); }
+    });
+  });
   $$('[data-copyperk]').forEach((b) => b.addEventListener('click', async () => {
     const v = r.perks?.items[Number(b.dataset.copyperk)]?.value || '';
     try { await navigator.clipboard.writeText(v); toast('Codi copiat.'); }
