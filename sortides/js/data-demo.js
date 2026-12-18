@@ -1,7 +1,7 @@
 // Capa de dades de demostració: imita Supabase però desa al navegador.
 // Serveix per provar l’app sense configurar res.
 window.createDemoStore = function () {
-  const KEY = 'gc-sortides-demo-v13';
+  const KEY = 'gc-sortides-demo-v14';
   const uid = () => Math.random().toString(36).slice(2, 10);
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (days, h, m) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -73,6 +73,10 @@ window.createDemoStore = function () {
       r({ date: iso(-9, 9, 0), title: 'Delta de l’Ebre en pla', description: 'Sortida de descoberta per les pistes dels arrossars i les llacunes.', image: scene('#F2D6A8', '#FBEEDC', '#B9A36A', '#8E8B54', '#6A7440', '#FFF6DE'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(40.72, 0.72, 6, 2, 4, 6), start: 'Deltebre', province: 'Tarragona', level: 0, participants: ['u3', 'u2'], comments: [{ id: 'c1', userId: 'u2', text: 'Quin vent de cara a la tornada! Bona sortida igualment.', at: iso(-8, 18, 0) }] }),
     ];
     rides[2].collab = true;
+    // Exemples de moderació: una proposta pendent de revisió i una col·laboració amagada
+    const pend = r({ date: iso(12, 9, 0), title: 'Volta pel Lluçanès', description: '<p>Primera proposta de la Laia: pistes tranquil·les entre Prats i Olost, amb parada a esmorzar.</p>', image: scene('#C9D8B6', '#EEF3E6', '#7E9A5E', '#5E7E45', '#405E30', '#FBF4D2'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(41.98, 2.08, 5, 650, 200, 4), start: 'Plaça Major, Prats de Lluçanès', province: 'Barcelona', level: 1, participants: ['u3'] });
+    pend.reviewStatus = 'pending'; rides.push(pend);
+    const hid = rides.find((x) => x.title.startsWith('Priorat')); if (hid) { hid.hidden = true; hid.collab = true; }
     rides[2].perks = { title: 'Avantatges per a la comunitat', partner: 'Taller de bicis d’exemple', note: 'Codi vàlid fins a final de mes a la botiga en línia. Un sol ús per persona.',
       items: [{ kind: 'code', label: 'Codi de descompte (10 %)', value: 'GRAVELCAT10' }, { kind: 'link', label: 'Botiga en línia', value: 'https://www.gravelcatalunya.com/' }, { kind: 'text', label: 'Avituallament', value: 'Cafè gratuït al punt de sortida per a la gent apuntada.' }] };
     const pir = rides.find((x) => x.title.startsWith('Pirinexus'));
@@ -85,7 +89,8 @@ window.createDemoStore = function () {
       ].map(({ raw, ...x }) => x);
     }
     rides.forEach((x, i) => { x.slug = slugOf(x.date, x.endDate, rides.slice(0, i).map((y) => y.slug)); x.aliases = []; });
-    return { users, rides, session: null };
+    const words = ['fill de puta', 'malparit', 'imbecil', 'idiota', 'subnormal', 'gilipolles', 'puta', 'hijo de puta', 'gilipollas', 'fuck', 'bitch', 'asshole', 'connard', 'salope', 'viagra', 'casino online'];
+    return { users, rides, session: null, words, views: {} };
   }
 
   let S;
@@ -98,6 +103,26 @@ window.createDemoStore = function () {
   const current = () => S.users.find((u) => u.id === S.session) || null;
   const emit = (ev) => listeners.forEach((cb) => setTimeout(() => cb(ev), 0));
   const deny = (m) => { const e = new Error(m); e.code = '42501'; throw e; };
+  const isPublic = (r) => (r.reviewStatus || 'published') === 'published' && !r.hidden;
+  const canSee = (r) => isPublic(r) || isAdmin() || (active() && r.organizerId === active().id);
+  const viewsOf = (id, withDays) => {
+    const v = (S.views || {})[id] || {}, today = new Date(); let total = 0, last7 = 0, t = 0; const days = [];
+    for (const [d, n] of Object.entries(v)) { total += n; const age = Math.floor((today - new Date(d + 'T12:00')) / 864e5); if (age < 7) last7 += n; if (age <= 0) t += n; }
+    if (withDays) for (let i = 13; i >= 0; i--) { const d = new Date(today); d.setDate(d.getDate() - i); const k = d.toISOString().slice(0, 10); days.push({ day: k, views: v[k] || 0 }); }
+    return { total, last7, today: t, days };
+  };
+  // Mateix filtre de comentaris que la base de dades (versió reduïda per a la demo)
+  const modNorm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[0134578@$]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's' }[c]))
+    .replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])\1{2,}/g, '$1');
+  const checkComment = (text, userId) => {
+    if (isAdmin()) return;
+    const t = ' ' + modNorm(text) + ' ';
+    if ((S.words || []).some((w) => t.includes(' ' + w + ' '))) { const e = new Error('comment_blocked'); throw e; }
+    if ((String(text).match(/(https?:\/\/|www\.)/gi) || []).length > 1 || /(.)\1{11,}/.test(text)) throw new Error('comment_spam');
+    const recent = S.rides.flatMap((r) => r.comments).filter((c) => c.userId === userId && Date.now() - new Date(c.at) < 30 * 6e4);
+    if (recent.some((c) => modNorm(c.text) === modNorm(text))) throw new Error('comment_duplicate');
+  };
   const active = () => { const u = current(); return u && !u.blocked ? u : null; };
   const isAdmin = () => active()?.role === 'admin';
 
@@ -111,6 +136,7 @@ window.createDemoStore = function () {
     km: r.trackData ? Math.round([r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.km || 0), 0) * 10) / 10 : null,
     up: r.trackData ? [r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.up || 0), 0) : null,
     hasPerks: !!r.perks, collab: !!r.collab,
+    reviewStatus: r.reviewStatus || 'published', reviewNote: r.reviewNote || '', hidden: !!r.hidden,
   });
 
   return {
@@ -152,10 +178,30 @@ window.createDemoStore = function () {
     async setPassword() { return wait(); },
     async signOut() { S.session = null; save(); emit('SIGNED_OUT'); },
 
-    async listRides() { return wait(S.rides.map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
+    async listRides() { return wait(S.rides.filter(isPublic).map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
+    async moderation() { return wait(S.rides.filter((r) => !isPublic(r)).map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
+    async myUnpublished(userId) { return wait(S.rides.filter((r) => r.organizerId === userId && (r.reviewStatus || 'published') !== 'published').map(mapRide)); },
+    async pendingCount() { return isAdmin() ? S.rides.filter((r) => r.reviewStatus === 'pending').length : 0; },
+    async reviewRide(id, approve, note) {
+      if (!isAdmin()) deny('Només l’administració pot revisar sortides.');
+      const r = S.rides.find((x) => x.id === id); r.reviewStatus = approve ? 'published' : 'rejected'; r.reviewNote = approve ? '' : note || ''; save(); return wait();
+    },
+    async setHidden(id, hidden) {
+      if (!isAdmin()) deny('Només l’administració pot canviar-ho.');
+      S.rides.find((x) => x.id === id).hidden = !!hidden; save(); return wait();
+    },
+    async trackView(id) {
+      const r = S.rides.find((x) => x.id === id); if (!r || !isPublic(r) || isAdmin() || r.organizerId === active()?.id) return;
+      const d = new Date().toISOString().slice(0, 10); S.views = S.views || {}; S.views[id] = S.views[id] || {}; S.views[id][d] = (S.views[id][d] || 0) + 1; save();
+    },
+    async rideViews(id) { return wait(viewsOf(id, true)); },
+    async allViews() { return wait(Object.fromEntries(S.rides.map((r) => [r.id, viewsOf(r.id, false)]))); },
+    async listWords() { return wait([...(S.words || [])].sort()); },
+    async addWord(w) { if (!isAdmin()) deny('No permès.'); const n = modNorm(w).trim(); if (n.length < 2) deny('Paraula massa curta.'); S.words = [...new Set([...(S.words || []), n])]; save(); return wait(); },
+    async removeWord(w) { if (!isAdmin()) deny('No permès.'); S.words = (S.words || []).filter((x) => x !== w); save(); return wait(); },
     async getRide(key, loggedIn) {
       const r = S.rides.find((x) => x.slug === key || x.id === key) || S.rides.find((x) => (x.aliases || []).includes(key));
-      if (!r) return wait(null);
+      if (!r || !canSee(r)) return wait(null);
       const ride = mapRide(r);
       ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
@@ -204,6 +250,8 @@ window.createDemoStore = function () {
         if (!isAdmin() && r.organizerId !== u.id) deny('No pots editar aquesta sortida.');
         if (!isAdmin()) fields.organizerId = r.organizerId;
         fields.collab = isAdmin() && typeof d.collab === 'boolean' ? d.collab : !!r.collab;
+        fields.hidden = isAdmin() && typeof d.hidden === 'boolean' ? d.hidden : !!r.hidden;
+        if (!isAdmin() && r.reviewStatus === 'rejected') fields.reviewStatus = 'pending';   // es torna a revisar
         const prev = { ...r }; Object.assign(r, fields);
         if (slugText(prev.date, prev.endDate) !== slugText(r.date, r.endDate)) {   // han canviat els dies: identificador nou
           r.aliases = [...(prev.aliases || []), prev.slug];
@@ -215,6 +263,9 @@ window.createDemoStore = function () {
       }
       if (!isAdmin()) fields.organizerId = u.id;
       fields.collab = isAdmin() && !!d.collab;
+      fields.hidden = isAdmin() && !!d.hidden;
+      // La primera sortida d’un compte queda pendent de revisió
+      fields.reviewStatus = isAdmin() || S.rides.some((x) => x.organizerId === u.id && (x.reviewStatus || 'published') === 'published') ? 'published' : 'pending';
       const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] };
       S.rides.push(r);
       try { save(); } catch (e) { S.rides.pop(); throw e; }
@@ -225,6 +276,11 @@ window.createDemoStore = function () {
       const r = S.rides.find((x) => x.id === rideId); if (!r) deny('No permès.');
       if (perks) r.perks = JSON.parse(JSON.stringify(perks)); else delete r.perks;
       save(); return wait();
+    },
+    async setCollab(id, collab) {
+      if (!isAdmin()) deny('Només l’administració pot canviar-ho.');
+      const r = S.rides.find((x) => x.id === id); if (!r) deny('No permès.');
+      r.collab = !!collab; save(); return wait();
     },
     async setCancelled(id, cancelled, reason) {
       const u = active(), r = S.rides.find((x) => x.id === id);
@@ -240,10 +296,13 @@ window.createDemoStore = function () {
     async leave(rideId, userId) { const r = S.rides.find((x) => x.id === rideId); r.participants = r.participants.filter((p) => p !== userId); save(); return wait(); },
     async addComment(rideId, userId, text) {
       if (!active()) deny('Has d’entrar per comentar.');
+      const rr = S.rides.find((x) => x.id === rideId); if (!isPublic(rr) && !isAdmin()) deny('No permès.');
+      checkComment(text, userId);
       S.rides.find((x) => x.id === rideId).comments.push({ id: 'c' + uid(), userId, text, at: new Date().toISOString() }); save(); return wait();
     },
     async editComment(id, text) {
       const me = active(); if (!me) deny('Has d’entrar per editar.');
+      checkComment(text, '-');
       S.rides.forEach((r) => r.comments.forEach((c) => { if (c.id === id) { if (c.userId !== me.id) deny('No permès.'); c.text = text; c.editedAt = new Date().toISOString(); } }));
       save(); return wait();
     },

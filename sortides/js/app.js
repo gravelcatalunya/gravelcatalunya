@@ -67,6 +67,9 @@ function errText(e) {
   if (code === 'email_address_not_authorized') return 'Ara mateix no podem enviar correus a aquesta adreça. Prova amb un altre correu o escriu-nos.';
   if (code === 'signup_disabled' || /signups not allowed/i.test(m)) return 'Ara mateix no es poden crear comptes nous.';
   if (code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'S’han enviat massa correus en poca estona. Torna-ho a provar d’aquí a una hora.';
+  if (/comment_blocked/.test(m)) return 'El comentari conté paraules que no estan permeses. Revisa’l, si us plau.';
+  if (/comment_spam/.test(m)) return 'Sembla spam: com a màxim un enllaç per comentari (els comptes nous encara no en poden posar) i sense caràcters repetits.';
+  if (/comment_duplicate/.test(m)) return 'Ja has enviat aquest mateix comentari fa poc.';
   if (code === 'captcha_failed') return 'No s’ha pogut comprovar que no ets un robot. Torna-ho a provar.';
   if (code === 'user_already_exists' || code === 'email_exists') return 'Ja hi ha un compte amb aquest correu. Entra o recupera la contrasenya.';
   if (/Invalid login credentials/i.test(m)) return 'El correu o la contrasenya no són correctes.';
@@ -142,6 +145,7 @@ function markNav(k) {
   $$('#nav a, #menu a').forEach((a) => { if (a.getAttribute('href') === '#' + k) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
 function renderHeader() {
+  setTimeout(refreshPending, 0);
   const h = currentRoute();
   const links = [['inici', 'Sortides'], ['colaboracions', 'Col·laboracions']];
   if (active()) links.push(['proposa', 'Proposa una sortida']);
@@ -248,7 +252,7 @@ async function home(my, collab = false) {
   const intro = collab
     ? `<div><span class="pill">Amb entitats i marques col·laboradores</span>
         <h1><span class="grad">Col·laboracions.</span></h1>
-        <p>Esdeveniments amb entitats i marques. <span class="nowrap">Avantatges exclusius.</span></p></div>`
+        <p>Esdeveniments amb entitats i marques. <span class="nowrap">Avantatges exclusives.</span></p></div>`
     : `<div><span class="pill">Sortides socials 100% gratuïtes</span>
         <h1>Properes <span class="grad">sortides.</span></h1>
         <p>Tria una ruta, apunta-t’hi i coneix el territori pedalant en grup. <span class="nowrap">Per a tots els nivells.</span></p></div>`;
@@ -294,8 +298,15 @@ async function detail(id, my) {
   document.title = `${r.title} | Sortides Gravel Catalunya`;
   const u = active(); const joined = !!u && r.participants.some((p) => p.id === u.id);
   const open = isFuture(r); const track = safeUrl(r.track);
+  const pub = r.reviewStatus === 'published' && !r.hidden;
+  const mine = !!u && r.organizerId === u.id;
+  // Visites: una per sessió i sortida; no compten les de l'administració ni les de qui l'organitza
+  if (pub && !isAdmin() && !mine) {
+    try { const k = 'gc-v-' + r.id; if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, '1'); store.trackView(r.id); } } catch (e) { store.trackView(r.id); }
+  }
   let joinHtml;
-  if (r.cancelled) joinHtml = `<p class="muted" style="margin:0">Aquesta sortida s’ha anul·lat. No s’hi pot apuntar ningú.</p>`;
+  if (!pub && !r.cancelled) joinHtml = `<p class="muted" style="margin:0">Les inscripcions s’obriran quan la sortida es publiqui.</p>`;
+  else if (r.cancelled) joinHtml = `<p class="muted" style="margin:0">Aquesta sortida s’ha anul·lat. No s’hi pot apuntar ningú.</p>`;
   else if (!open) joinHtml = `<p class="muted" style="margin:0">Aquesta sortida ja s’ha fet.</p>`;
   else if (!ME) joinHtml = `<button class="btn block" id="needLogin">Entra per apuntar-t’hi</button>`;
   else if (!u) joinHtml = `<p class="muted" style="margin:0">El teu compte està bloquejat.</p>`;
@@ -321,7 +332,18 @@ async function detail(id, my) {
       <div><h3>Recorregut pendent</h3>
         <p>Encara no s’ha carregat el fitxer GPX d’aquesta sortida, per això no es mostren el mapa ni l’altimetria.</p>
         <p>${r.trackSoon || !track ? 'L’organització publicarà el track properament.' : `Mentrestant, pots consultar-lo a la web: <a href="${esc(track)}" target="_blank" rel="noopener">obre el track</a>.`}</p></div></div>`;
+  // Avís d'estat (pendent, rebutjada o amagada) i barra de l'administració
+  let statusBar = '';
+  if (r.reviewStatus === 'pending') statusBar = `<div class="modbar pending" role="status"><b>Pendent de revisió</b><span>${isAdmin() ? `Proposada per ${esc(orgName(r))}. Només la veu qui l’organitza i l’administració fins que l’aprovis.` : 'Gràcies per proposar-la! L’administració la revisarà aviat. Mentrestant, només la veus tu.'}</span></div>`;
+  else if (r.reviewStatus === 'rejected') statusBar = `<div class="modbar rejected" role="status"><b>No publicada</b><span>${r.reviewNote ? `Motiu: ${esc(r.reviewNote)}. ` : ''}${isAdmin() ? 'Si qui l’organitza l’edita, es tornarà a revisar.' : 'Edita-la i es tornarà a revisar.'}</span></div>`;
+  if (r.hidden) statusBar += `<div class="modbar hiddenbar" role="status"><b>Amagada</b><span>Ningú més la veu: ni al calendari ni amb l’enllaç. Mostra-la quan estigui a punt.</span></div>`;
+  const adminBar = isAdmin() ? `<div class="adminbar" aria-label="Accions d’administració">
+      <span class="ab-l">Administració</span>
+      ${r.reviewStatus !== 'published' ? `<button class="btn small" id="approveRide">Aprova i publica</button>${r.reviewStatus === 'pending' ? '<button class="btn ghost small" id="rejectRide">Rebutja</button>' : ''}` : ''}
+      <button class="btn ${r.hidden ? '' : 'ghost '}small" id="hideRide">${r.hidden ? 'Mostra la sortida' : 'Amaga la sortida'}</button>
+      <span class="ab-views" id="abViews" title="Visites a la fitxa (només ho veu l’administració)">${pub ? 'Visites…' : ''}</span></div>` : '';
   $('#app').innerHTML = `<div class="wrap">
+    ${adminBar}${statusBar}
     <a class="back" href="${r.collab ? '#colaboracions' : '#inici'}">← ${r.collab ? 'Totes les col·laboracions' : 'Totes les sortides'}</a>
     <div class="dgrid">
       <section class="dcover${r.cancelled ? ' is-cancelled' : ''}">
@@ -367,6 +389,14 @@ async function detail(id, my) {
   $('#needLogin2')?.addEventListener('click', () => openLogin());
   $('#needLogin3')?.addEventListener('click', () => openLogin());
   $('#editPerks')?.addEventListener('click', () => openPerks(r));
+  $('#hideRide')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await store.setHidden(r.id, !r.hidden); toast(r.hidden ? 'Ara la sortida és visible.' : 'Sortida amagada: ara només la veu l’administració.'); route(true); } catch (err) { toast(errText(err)); }
+  }));
+  $('#approveRide')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await store.reviewRide(r.id, true); toast('Sortida aprovada i publicada. S’ha avisat qui l’organitza.'); route(true); refreshPending(); } catch (err) { toast(errText(err)); }
+  }));
+  $('#rejectRide')?.addEventListener('click', () => openReject(r));
+  if (isAdmin() && pub) store.rideViews(r.id).then((v) => { if (my === seq && $('#abViews')) $('#abViews').innerHTML = viewsHTML(v); }).catch(() => { if ($('#abViews')) $('#abViews').textContent = ''; });
   $('#collabRide')?.addEventListener('click', async (e) => {
     busy(e.currentTarget, async () => {
       try { await store.setCollab(r.id, !r.collab); toast(r.collab ? 'Ara surt a Sortides.' : 'Ara surt a Col·laboracions.'); route(true); }
@@ -388,7 +418,8 @@ async function detail(id, my) {
     const t = $('#cText').value.trim();
     if (!t) { const el = $('#cErr'); el.textContent = 'Escriu alguna cosa abans de publicar.'; el.hidden = false; return; }
     busy(e.currentTarget, async () => {
-      try { await store.addComment(r.id, u.id, t); toast('Comentari publicat.'); route(true); } catch (err) { toast(errText(err)); }
+      try { await store.addComment(r.id, u.id, t); toast('Comentari publicat.'); route(true); }
+      catch (err) { const el = $('#cErr'); if (el) { el.textContent = errText(err); el.hidden = false; } else toast(errText(err)); }
     });
   });
   $$('[data-editc]').forEach((b) => b.addEventListener('click', () => {
@@ -589,7 +620,8 @@ async function form(id, my) {
           ${users ? `<select id="fOrg">${users.filter((x) => !x.blocked || x.id === v.organizerId).map((x) => `<option value="${esc(x.id)}" ${x.id === v.organizerId ? 'selected' : ''}>${esc(x.username)} (${esc(x.name)})</option>`).join('')}</select><span class="hint">Com a administració, el pots canviar.</span>`
             : `<input type="text" id="fOrg" value="${esc(orgName(v))}" readonly>`}</div>
       </div>
-      ${isAdmin() ? `<div class="field collab-opt"><label class="check"><input type="checkbox" id="fCollab" ${v.collab ? 'checked' : ''}><span><b>Col·laboració</b> · només administració<br><span class="hint">La sortida surt a l’apartat «Col·laboracions» i no a la portada de sortides socials. Els avantatges es configuren des de la fitxa.</span></span></label></div>` : ''}
+      ${isAdmin() ? `<div class="field collab-opt"><label class="check"><input type="checkbox" id="fCollab" ${v.collab ? 'checked' : ''}><span><b>Col·laboració</b> · només administració<br><span class="hint">La sortida surt a l’apartat «Col·laboracions» i no a la portada de sortides socials. Els avantatges es configuren des de la fitxa.</span></span></label>
+        <label class="check"><input type="checkbox" id="fHidden" ${v.hidden ? 'checked' : ''}><span><b>Amagada</b> · només administració<br><span class="hint">No la veu ningú fins que la mostris (des d’aquí o amb el botó de dalt de la fitxa). Va bé per preparar-la amb calma.</span></span></label></div>` : ''}
       <div class="field multiday" data-f="endDate">
         <label class="check"><input type="checkbox" id="fMulti" ${v.endDate ? 'checked' : ''}>Dura més d’un dia (sortida de cap de setmana, bikepacking…)</label>
         <div id="fEndWrap" ${v.endDate ? '' : 'hidden'} style="margin-top:10px"><label for="fEnd">Últim dia</label><input type="date" id="fEnd" value="${esc(v.endDate || '')}"><span class="hint">La data i l’hora de dalt són les de la sortida del primer dia. Fins a 15 dies.</span></div>
@@ -709,7 +741,7 @@ async function form(id, my) {
   $('#rf').addEventListener('submit', (e) => {
     e.preventDefault();
     const d = {
-      ...(isAdmin() ? { collab: $('#fCollab').checked } : {}),
+      ...(isAdmin() ? { collab: $('#fCollab').checked, hidden: $('#fHidden').checked } : {}),
       date: $('#fDate').value, endDate: $('#fMulti').checked ? $('#fEnd').value : null, title: $('#fTitle').value.trim(), description: cleanRich(ed.innerHTML),
       track: $('#fTrack').value.trim(), trackSoon: $('#fSoon').checked, start: $('#fStart').value.trim(), province: $('#fProv').value,
       level: Number(document.querySelector('input[name=lev]:checked')?.value ?? -1),
@@ -784,15 +816,68 @@ function setErr(k, msg) {
 
 /* ---------------- Administració ---------------- */
 let adminQuery = '';
+function modRow(r, kind) {
+  const d = new Date(r.date);
+  return `<li class="mod-item ${kind}"><img src="${esc(safeImg(r.image))}" alt="" width="120" height="60" loading="lazy">
+    <div class="mi-body"><a href="#sortida-${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
+      <span>${esc(cardWhen(r))} · ${esc(r.province)} · proposada per <b>${esc(orgName(r))}</b>${r.collab ? ' · Col·laboració' : ''}</span>
+      ${kind === 'rejected' && r.reviewNote ? `<span class="mi-note">Motiu: ${esc(r.reviewNote)}</span>` : ''}</div>
+    <div class="mi-acts"><a class="btn ghost small" href="#sortida-${esc(rideKey(r))}">Mira-la</a>
+      ${kind === 'pending' ? `<button class="btn small" data-approve="${esc(r.id)}">Aprova</button><button class="btn ghost small" data-reject="${esc(r.id)}">Rebutja</button>` : ''}
+      ${kind === 'hidden' ? `<button class="btn small" data-show="${esc(r.id)}">Mostra-la</button>` : ''}</div></li>`;
+}
+function moderationHTML(mod) {
+  const pending = mod.filter((r) => r.reviewStatus === 'pending');
+  const hidden = mod.filter((r) => r.hidden && r.reviewStatus === 'published');
+  const rejected = mod.filter((r) => r.reviewStatus === 'rejected');
+  return `<section class="modpanel${pending.length ? ' has-pending' : ''}" id="moderacio">
+    <div class="mp-head"><h2>Moderació</h2>${pending.length ? `<span class="nbadge big">${pending.length} pendent${pending.length > 1 ? 's' : ''}</span>` : '<span class="mp-ok">Tot revisat ✓</span>'}</div>
+    <p class="muted mp-intro">La primera sortida de cada compte s’ha de revisar abans de publicar-la. Quan n’aproves una, les següents d’aquella persona ja es publiquen directament. Rebreu un correu cada vegada que n’hi hagi una de nova.</p>
+    ${pending.length ? `<h3>Pendents de revisió</h3><ul class="mod-list">${pending.map((r) => modRow(r, 'pending')).join('')}</ul>` : ''}
+    ${hidden.length ? `<h3>Amagades</h3><ul class="mod-list">${hidden.map((r) => modRow(r, 'hidden')).join('')}</ul>` : ''}
+    ${rejected.length ? `<h3>Rebutjades</h3><ul class="mod-list">${rejected.map((r) => modRow(r, 'rejected')).join('')}</ul>` : ''}
+  </section>`;
+}
+function wireModeration(mod) {
+  const find = (id) => mod.find((r) => r.id === id);
+  $$('[data-approve]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    try { await store.reviewRide(b.dataset.approve, true); toast('Sortida aprovada i publicada.'); route(true); refreshPending(); } catch (err) { toast(errText(err)); }
+  })));
+  $$('[data-reject]').forEach((b) => b.addEventListener('click', () => openReject(find(b.dataset.reject))));
+  $$('[data-show]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    try { await store.setHidden(b.dataset.show, false); toast('Ara la sortida és visible.'); route(true); } catch (err) { toast(errText(err)); }
+  })));
+}
+function wordsHTML(words) {
+  return `<details class="words card"><summary><h2 class="section-title" style="margin:0">Filtre de comentaris</h2><span class="muted">${words.length} paraules i expressions</span></summary>
+    <p class="muted">Els comentaris que contenen alguna d’aquestes paraules no es publiquen. També es bloquegen l’spam (més d’un enllaç, o enllaços de comptes de menys d’un dia), els missatges repetits i l’excés de comentaris. Les variants amb accents, majúscules, lletres repetides o números en lloc de lletres també es detecten.</p>
+    <form id="wF" class="row" style="gap:8px;margin:12px 0"><input type="text" id="wNew" maxlength="40" placeholder="Afegeix una paraula o expressió" aria-label="Paraula nova" style="flex:1;min-width:0"><button class="btn small" type="submit">Afegeix</button></form>
+    <div class="wchips">${words.map((w) => `<span class="wchip">${esc(w)}<button type="button" data-unword="${esc(w)}" aria-label="Treu ${esc(w)}">×</button></span>`).join('')}</div></details>`;
+}
+function wireWords() {
+  const box = $('.words');
+  try { if (sessionStorage.getItem('gc-words-open')) box.open = true; } catch (e) { /* res */ }
+  box.addEventListener('toggle', () => { try { sessionStorage[box.open ? 'setItem' : 'removeItem']('gc-words-open', '1'); } catch (e) { /* res */ } });
+  $('#wF').addEventListener('submit', (e) => {
+    e.preventDefault(); const w = $('#wNew').value.trim(); if (!w) return;
+    if (!/^[\p{L} ]{2,40}$/u.test(w)) { toast('Només lletres i espais (de 2 a 40 caràcters).'); return; }
+    busy(e.submitter, async () => { try { await store.addWord(w); toast('Paraula afegida al filtre.'); route(true, true); } catch (err) { toast(errText(err)); } });
+  });
+  $$('[data-unword]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+    try { await store.removeWord(b.dataset.unword); route(true, true); } catch (err) { toast(errText(err)); }
+  })));
+}
 async function admin(my) {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
-  const [users, rides, stats] = await Promise.all([store.adminUsers(), store.listRides(), store.adminStats().catch(() => null)]);
+  const [users, rides, stats, mod, views, words] = await Promise.all([store.adminUsers(), store.listRides(), store.adminStats().catch(() => null),
+    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => [])]);
   if (my !== seq) return;
   const q = adminQuery.toLowerCase();
   const shown = users.filter((x) => !q || [x.username, x.name, x.email].some((f) => (f || '').toLowerCase().includes(q)));
   const upcoming = rides.filter(isUpcoming);
   $('#app').innerHTML = `<div class="wrap">
     <div class="pagehead"><h1>Administració</h1><p>Gestiona les persones de la comunitat i totes les sortides.</p></div>
+    ${moderationHTML(mod)}
     <div class="stats"><div><b>${users.length}</b>persones registrades</div><div><b>${upcoming.length}</b>sortides previstes</div><div><b>${upcoming.reduce((n, r) => n + r.count, 0)}</b>inscripcions a sortides previstes</div><div><b>${users.filter((x) => x.blocked).length}</b>comptes bloquejats</div></div>
     ${statsHTML(stats)}
     <h2 class="section-title">Usuaris</h2>
@@ -805,10 +890,13 @@ async function admin(my) {
         <td class="acts-cell">${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button> <button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}</td></tr>`).join('') || '<tr><td colspan="7">Cap usuari coincideix amb la cerca.</td></tr>'}
     </tbody></table></div>
     <h2 class="section-title">Sortides</h2>
-    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th></th></tr></thead><tbody>
-      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}${r.collab ? ' <span class="st">Col·laboració</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td>
-        <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="5">Encara no hi ha sortides.</td></tr>'}
-    </tbody></table></div></div>`;
+    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th title="Visites a la fitxa">Visites</th><th></th></tr></thead><tbody>
+      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}${r.collab ? ' <span class="st">Col·laboració</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td><td title="${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies">${fmtNum(views[r.id]?.total || 0)}</td>
+        <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="6">Encara no hi ha sortides.</td></tr>'}
+    </tbody></table></div>
+    ${wordsHTML(words)}</div>`;
+  wireModeration(mod);
+  wireWords();
   let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
   $$('[data-role]').forEach((s) => s.addEventListener('change', async () => {
     try { await store.adminSetUser(s.dataset.role, { role: s.value }); toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
@@ -910,6 +998,7 @@ function legalHTML() {
       <li><strong>Preferències d’avisos:</strong> quins correus opcionals vols rebre.</li>
       <li><strong>Consentiment:</strong> la data i l’hora en què vas acceptar aquesta política.</li>
       <li><strong>Dades tècniques de seguretat:</strong> registres d’accés al compte i la verificació antirobots que es fa en entrar o registrar-se.</li>
+      <li><strong>Visites a les fitxes:</strong> comptem quantes vegades s’obre cada sortida, només com un total per dia. No guardem qui la visita ni cap dada que t’identifiqui.</li>
     </ul>`)}
     ${sec(3, 'Per a què les fem servir', `<p>Fem servir les dades només per gestionar el teu compte, organitzar les sortides de la comunitat (inscripcions, comentaris i propostes) i enviar-te correus relacionats amb el servei:</p>
     <ul>
@@ -941,7 +1030,7 @@ function legalHTML() {
       <li>Si creus que no hem tractat bé les teves dades, pots presentar una reclamació a l’Agència Espanyola de Protecció de Dades (<a href="https://www.aepd.es" target="_blank" rel="noopener">www.aepd.es</a>).</li>
     </ul>`)}
     ${sec(9, 'Edat mínima', `<p>Per crear un compte cal tenir 14 anys o més, l’edat a partir de la qual la llei permet consentir el tractament de les dades personals.</p>`)}
-    ${sec(10, 'Emmagatzematge al navegador', `<p>L’app desa al teu navegador la sessió iniciada perquè no hagis d’entrar cada vegada, i una còpia dels fitxers de l’app perquè s’obri més de pressa i funcioni amb mala cobertura. Són dades tècniques imprescindibles i no s’utilitzen per fer seguiment. No fem servir galetes de publicitat ni d’analítica.</p>`)}
+    ${sec(10, 'Emmagatzematge al navegador', `<p>L’app desa al teu navegador la sessió iniciada perquè no hagis d’entrar cada vegada, i una còpia dels fitxers de l’app perquè s’obri més de pressa i funcioni amb mala cobertura, i, mentre la pestanya és oberta, quines fitxes ja has vist (perquè una visita no es compti dues vegades). Són dades tècniques imprescindibles i no s’utilitzen per fer seguiment. No fem servir galetes de publicitat ni d’analítica.</p>`)}
     ${sec(11, 'Canvis en aquesta política', `<p>Si canviem aquesta política, ho indicarem en aquesta pàgina amb la data d’actualització.</p>`)}
     <p class="legal-date">Última actualització: ${PRIVACY_UPDATED}</p>
     <div class="legal-foot"><button type="button" class="btn" data-close>D’acord / Tanca</button></div>
@@ -967,9 +1056,13 @@ async function account(my) {
     $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>El meu compte</h1><p>Entra per veure i gestionar el teu compte.</p><button class="btn" id="aLogin">Entra</button></div></div>`;
     $('#aLogin').addEventListener('click', () => openLogin()); return;
   }
+  const mineUnpub = await store.myUnpublished(ME.id).catch(() => []);
   if (my !== seq) return;
   $('#app').innerHTML = `<div class="wrap">
     <div class="pagehead"><h1>El meu compte</h1><p>Les teves dades a Gravel Catalunya.</p></div>
+    ${mineUnpub.length ? `<section class="formcard myprop"><h2>Les meves propostes</h2><ul class="mod-list">${mineUnpub.map((r) => `<li class="mod-item ${r.reviewStatus}"><div class="mi-body"><a href="#sortida-${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
+      <span>${r.reviewStatus === 'pending' ? 'Pendent de revisió per part de l’administració' : `No publicada${r.reviewNote ? ` · Motiu: ${esc(r.reviewNote)}` : ''} · edita-la i es tornarà a revisar`}</span></div>
+      <div class="mi-acts"><a class="btn ghost small" href="#${r.reviewStatus === 'rejected' ? 'edita' : 'sortida'}-${esc(rideKey(r))}">${r.reviewStatus === 'rejected' ? 'Edita-la' : 'Mira-la'}</a></div></li>`).join('')}</ul></section>` : ''}
     <form class="formcard" id="pf" novalidate>
       <div class="grid2">
         ${usernameField(ME.username)}
@@ -1329,6 +1422,38 @@ function openPerks(r) {
     });
   });
 }
+/* ---------------- Moderació ---------------- */
+function viewsHTML(v) {
+  const days = v.days || [], max = Math.max(1, ...days.map((d) => d.views));
+  const bars = days.length ? `<svg class="vspark" viewBox="0 0 ${days.length * 6} 20" aria-hidden="true">${days.map((d, i) => `<rect x="${i * 6}" y="${20 - Math.max(1, (d.views / max) * 20)}" width="4" height="${Math.max(1, (d.views / max) * 20)}" rx="1"><title>${esc(d.day)}: ${d.views}</title></rect>`).join('')}</svg>` : '';
+  return `${bars}<b>${fmtNum(v.total)}</b> visites · ${fmtNum(v.last7)} els últims 7 dies · ${fmtNum(v.today)} avui`;
+}
+function openReject(r) {
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button><h2>Rebutja la sortida</h2>
+    <p>No es publicarà. Avisarem ${esc(orgName(r))} per correu amb el motiu, i si edita la sortida es tornarà a revisar.</p>
+    <form id="rjF" novalidate><div class="field"><label for="rjNote">Motiu (opcional, el veurà qui l’organitza)</label><textarea id="rjNote" maxlength="500" style="min-height:90px" placeholder="Falta el punt de sortida, el track no és accessible…"></textarea></div>
+    <p class="err" id="lErr" hidden></p><div class="row" style="justify-content:flex-end"><button class="btn danger" type="submit">Rebutja</button></div></form></div>`;
+  if (!dlg.open) dlg.showModal();
+  $('#dlgX').addEventListener('click', () => dlg.close());
+  $('#rjF').addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy(e.submitter, async () => {
+      try { await store.reviewRide(r.id, false, $('#rjNote').value.trim()); dlg.close(); toast('Sortida rebutjada. S’ha avisat qui l’organitza.'); route(true); refreshPending(); }
+      catch (err) { showLErr(errText(err)); }
+    });
+  });
+}
+// Avís al menú de l'administració amb les sortides pendents de revisió
+async function refreshPending() {
+  if (!isAdmin()) return;
+  const n = await store.pendingCount().catch(() => 0);
+  $$('#nav a[href="#administracio"], #menu a[href="#administracio"]').forEach((a) => {
+    a.querySelector('.nbadge')?.remove();
+    if (n > 0) a.insertAdjacentHTML('beforeend', ` <span class="nbadge" title="${n} sortides pendents de revisió">${n}</span>`);
+  });
+}
+
 function showLErr(m) { const e = $('#lErr'); if (e) { e.textContent = m; e.hidden = false; } }
 function openNewPassword() {
   dlg.onclose = null;
