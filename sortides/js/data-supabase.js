@@ -6,7 +6,9 @@ window.createSupabaseStore = function (cfg) {
   });
   const BUCKET = 'ride-images';
   const GPX = 'ride-gpx';
-  const back = () => location.origin + location.pathname;
+  // Adreça de tornada dels correus (confirmació i contrasenya): sempre la de l’app,
+  // encara que s’estigui mirant una sortida amb l’adreça curta (/sortides/sortida-…)
+  const back = () => location.origin + location.pathname.replace(/[^/]*$/, '');
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
   const ok = ({ data, error }) => { if (error) throw error; return data; };
   const PAST_DAYS = 120; // sortides passades que es mostren a la portada
