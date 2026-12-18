@@ -657,3 +657,55 @@ nav.main a{white-space:nowrap}
 .bars-plot.dense{gap:2px}
 .bars-plot.dense .vbar .lab{font-size:.62rem;overflow:visible;white-space:nowrap}
 .bars-plot.dense .vbar em{font-size:.62rem}
+
+/* ---------- Administració: pantalla d’inici amb icones ---------- */
+.adm-home{position:relative;overflow:hidden;margin:22px 0 10px;padding:clamp(22px,4vw,40px);border-radius:32px;color:#fff;
+  background:var(--svg-white) center/cover no-repeat,radial-gradient(120% 90% at 10% 0%,rgba(0,186,173,.38),transparent 55%),radial-gradient(90% 80% at 100% 100%,rgba(76,110,245,.28),transparent 60%),#0A0E17;
+  box-shadow:0 24px 60px rgba(10,14,23,.28)}
+.adm-hello span{font-size:.92rem;color:#AEB8C6}
+.adm-hello h1{margin:2px 0 0;font:900 italic clamp(1.9rem,5vw,2.8rem)/1 var(--display);text-transform:uppercase;letter-spacing:-.01em;color:#fff}
+.adm-widgets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0 30px}
+.adm-w{display:grid;gap:4px;padding:16px 18px;border-radius:22px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;text-decoration:none;min-width:0;transition:transform .15s,background .15s}
+.adm-w:hover{background:rgba(255,255,255,.13);transform:translateY(-2px)}
+.adm-w .w-l{font:800 .66rem/1.2 var(--display);text-transform:uppercase;letter-spacing:.12em;color:#AEB8C6}
+.adm-w b{font:900 italic clamp(1.8rem,4vw,2.4rem)/1 var(--display);color:#fff}
+.adm-w .w-s{font-size:.82rem;color:#C9D2DD;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-w.alert{background:linear-gradient(135deg,rgba(224,49,49,.55),rgba(224,49,49,.25));border-color:rgba(255,130,130,.5)}
+.adm-w.alert .w-l,.adm-w.alert .w-s{color:#FFE3E3}
+.adm-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:26px 12px;justify-items:center}
+.adm-app{display:grid;justify-items:center;gap:9px;text-decoration:none;color:#fff;width:100%;max-width:110px;-webkit-tap-highlight-color:transparent}
+.adm-ico{position:relative;display:grid;place-items:center;width:clamp(60px,7vw,76px);aspect-ratio:1;border-radius:24%;
+  box-shadow:0 10px 22px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);transition:transform .15s cubic-bezier(.3,.7,.4,1.4)}
+.adm-ico svg{width:52%;height:52%;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgba(0,0,0,.2))}
+.adm-app:hover .adm-ico{transform:translateY(-3px) scale(1.04)}
+.adm-app:active .adm-ico{transform:scale(.92)}
+.adm-app:focus-visible{outline:none}
+.adm-app:focus-visible .adm-ico{outline:3px solid #fff;outline-offset:3px}
+.adm-lab{max-width:100%;font-size:.8rem;font-weight:600;text-align:center;line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-badge{position:absolute;top:-7px;right:-7px;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#FF3B30;color:#fff;
+  font:800 .78rem/24px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0A0E17}
+.ico-moderacio{background:linear-gradient(160deg,#FF6B6B,#E03131)}
+.ico-sortides{background:linear-gradient(160deg,#2EE6D6,#00968B)}
+.ico-usuaris{background:linear-gradient(160deg,#74A3FF,#3B5BDB)}
+.ico-estadistiques{background:linear-gradient(160deg,#B197FC,#7048E8)}
+.ico-filtre{background:linear-gradient(160deg,#FFD43B,#F08C00)}
+.ico-colaboracions{background:linear-gradient(160deg,#8CE99A,#2B8A3E)}
+.ico-proposa{background:linear-gradient(160deg,#495057,#212529)}
+.ico-web{background:linear-gradient(160deg,#5C7CFA,#1864AB)}
+.adm-note{margin:22px 0 0;font-size:.86rem;color:#C9D2DD;text-align:center}
+.adm-note.muted{margin-top:6px;color:#8A95A5}
+@media (max-width:900px){ .adm-grid{grid-template-columns:repeat(4,minmax(0,1fr))} .adm-widgets{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:420px){ .adm-home{border-radius:26px} .adm-grid{gap:22px 6px} .adm-lab{font-size:.72rem} .adm-w{padding:14px} }
+
+/* Apartats: capçalera amb tornada a la pantalla d’inici */
+.adm-top{margin:22px 0 18px}
+.adm-back{display:inline-flex;align-items:center;gap:4px;font-weight:700;color:var(--brand-text);text-decoration:none;font-size:.95rem}
+.adm-back:hover{text-decoration:underline}
+.adm-top h1{margin:6px 0 4px;font:900 italic clamp(1.7rem,4vw,2.4rem)/1.05 var(--display);text-transform:uppercase}
+.adm-top p{margin:0;color:var(--muted)}
+.adm-page .mp-head h2,.adm-page .st-head .section-title{display:none}
+.adm-page .st-head{justify-content:flex-end}
+.adm-page .words summary{display:none}
+.adm-page .words{margin-top:0}
+.adm-page .modpanel{margin-top:0}
