@@ -932,7 +932,7 @@ async function admin(my, sec = '') {
         ${app('proposa', 'Nova sortida', '#proposa')}
         ${app('web', 'Web del club', 'https://www.gravelcatalunya.com/', { ext: true })}
       </nav>
-      <p class="adm-legend"><span class="adm-badge alert">1</span> hi ha feina pendent <span class="sep">·</span> <span class="adm-badge">12</span> total de l’apartat</p>
+      <p class="adm-legend"><span class="adm-badge alert" aria-hidden="true">!</span> feina pendent <span class="sep">·</span> <span class="adm-badge" aria-hidden="true">#</span> quantitat: usuaris, sortides previstes, visites de la setmana…</p>
     </section></div>`;
 }
 async function admModeration(my) {
