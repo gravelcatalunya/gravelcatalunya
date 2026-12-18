@@ -709,3 +709,23 @@ nav.main a{white-space:nowrap}
 .adm-page .words summary{display:none}
 .adm-page .words{margin-top:0}
 .adm-page .modpanel{margin-top:0}
+
+/* Pantalla d’inici integrada amb el fons de la web (corbes de nivell), com les icones sobre el fons de pantalla */
+.adm-home{background:none;box-shadow:none;color:var(--ink);padding:clamp(8px,2vw,16px) 0 10px;border-radius:0;overflow:visible}
+.adm-hello span{color:var(--muted)}
+.adm-hello h1{color:var(--ink)}
+.adm-sum{margin:8px 0 0;font-size:.95rem;color:var(--muted)}
+.adm-alert{color:#C92A2A;font-weight:800;text-decoration:none}
+.adm-alert:hover{text-decoration:underline}
+.adm-grid{margin:30px 0 8px;padding:clamp(20px,3vw,30px) clamp(12px,2.5vw,26px);border-radius:30px;background:rgba(255,255,255,.55);
+  border:1px solid rgba(255,255,255,.9);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 18px 40px rgba(10,14,23,.08)}
+.adm-lab{color:var(--ink);text-shadow:none}
+.adm-ico{box-shadow:0 8px 18px rgba(10,14,23,.18),inset 0 1px 0 rgba(255,255,255,.35)}
+.adm-badge{background:var(--brand);color:#fff;box-shadow:0 0 0 2px #fff;font:800 .74rem/24px system-ui,sans-serif}
+.adm-badge.alert{background:#FF3B30}
+.adm-legend{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:14px 0 0;font-size:.82rem;color:var(--muted)}
+.adm-legend .adm-badge{position:static;display:inline-block;min-width:22px;height:22px;line-height:22px;box-shadow:none;font-size:.68rem}
+.adm-legend .sep{opacity:.5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .adm-grid{background:rgba(30,34,44,.6);border-color:rgba(255,255,255,.08)}
+  :root:not([data-theme="light"]) .adm-badge{box-shadow:0 0 0 2px #1E222C}}
+:root[data-theme="dark"] .adm-grid{background:rgba(30,34,44,.6);border-color:rgba(255,255,255,.08)}

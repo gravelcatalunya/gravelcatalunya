@@ -907,35 +907,32 @@ async function admin(my, sec = '') {
   if (my !== seq) return;
   const pending = mod.filter((r) => r.reviewStatus === 'pending').length;
   const hidden = mod.filter((r) => r.hidden).length;
-  const upcoming = rides.filter(isUpcoming);
+  const upcoming = rides.filter((r) => isUpcoming(r) && !r.cancelled);
   const v7 = Object.values(views).reduce((n, v) => n + Number(v.last7 || 0), 0);
-  const next = upcoming.filter((r) => !r.cancelled)[0];
   const hour = new Date().getHours();
   const hello = hour < 6 ? 'Bona nit' : hour < 14 ? 'Bon dia' : hour < 21 ? 'Bona tarda' : 'Bona nit';
-  const app = (k, label, href, opts = {}) => `<a class="adm-app" href="${href}"${opts.ext ? ' target="_blank" rel="noopener"' : ''}>
-      <span class="adm-ico ico-${k}">${admIcon(k)}${opts.badge ? `<span class="adm-badge" aria-label="${opts.badge} pendents">${opts.badge > 99 ? '99+' : opts.badge}</span>` : ''}</span>
-      <span class="adm-lab">${label}</span></a>`;
+  const short = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(n));
+  // Cada icona porta una rodona amb la seva xifra: vermella si cal fer alguna cosa, del color del club si és informativa
+  const app = (k, label, href, o = {}) => `<a class="adm-app" href="${href}"${o.ext ? ' target="_blank" rel="noopener"' : ''}${o.title ? ` title="${esc(o.title)}"` : ''}>
+      <span class="adm-ico ico-${k}">${admIcon(k)}${o.n ? `<span class="adm-badge${o.alert ? ' alert' : ''}" aria-hidden="true">${short(o.n)}</span>` : ''}</span>
+      <span class="adm-lab">${label}</span>${o.title ? `<span class="sr">${esc(o.title)}</span>` : ''}</a>`;
+  const nUsers = users.length, nBlocked = users.filter((x) => x.blocked).length;
+  const social = upcoming.filter((r) => !r.collab).length, collabs = upcoming.filter((r) => r.collab).length;
   $('#app').innerHTML = `<div class="wrap">
     <section class="adm-home" aria-label="Administració">
-      <div class="adm-hello"><span>${hello}, ${esc(ME.username)}</span><h1>Administració</h1></div>
-      <div class="adm-widgets">
-        <a class="adm-w ${pending ? 'alert' : ''}" href="#administracio-moderacio"><span class="w-l">Pendents de revisió</span><b>${pending}</b><span class="w-s">${pending ? 'Revisa-les ara' : 'Tot revisat ✓'}</span></a>
-        <a class="adm-w" href="#administracio-sortides"><span class="w-l">Sortides previstes</span><b>${upcoming.length}</b><span class="w-s">${next ? esc(next.title) : 'Cap de prevista'}</span></a>
-        <a class="adm-w" href="#administracio-usuaris"><span class="w-l">Persones registrades</span><b>${fmtNum(users.length)}</b><span class="w-s">${(() => { const n = users.filter((x) => x.blocked).length; return n === 1 ? '1 compte bloquejat' : `${n} comptes bloquejats`; })()}</span></a>
-        <a class="adm-w" href="#administracio-estadistiques"><span class="w-l">Visites · 7 dies</span><b>${fmtNum(v7)}</b><span class="w-s">a totes les fitxes</span></a>
-      </div>
+      <div class="adm-hello"><span>${hello}, ${esc(ME.username)}</span><h1>Administració</h1>
+        <p class="adm-sum">${pending ? `<a href="#administracio-moderacio" class="adm-alert">${pending} sortida${pending > 1 ? 'es pendents' : ' pendent'} de revisió</a>` : 'Tot revisat ✓'}${hidden ? ` · ${hidden} amagada${hidden > 1 ? 'es' : ''}` : ''}</p></div>
       <nav class="adm-grid" aria-label="Apartats d’administració">
-        ${app('moderacio', 'Moderació', '#administracio-moderacio', { badge: pending })}
-        ${app('sortides', 'Sortides', '#administracio-sortides')}
-        ${app('usuaris', 'Usuaris', '#administracio-usuaris')}
-        ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques')}
-        ${app('filtre', 'Filtre', '#administracio-filtre')}
-        ${app('colaboracions', 'Col·laboracions', '#colaboracions')}
+        ${app('moderacio', 'Moderació', '#administracio-moderacio', { n: pending + hidden, alert: pending > 0, title: `${pending} pendents de revisió i ${hidden} amagades` })}
+        ${app('sortides', 'Sortides', '#administracio-sortides', { n: social, title: `${social} sortides socials previstes` })}
+        ${app('usuaris', 'Usuaris', '#administracio-usuaris', { n: nUsers, title: `${nUsers} persones registrades${nBlocked ? `, ${nBlocked} bloquejades` : ''}` })}
+        ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
+        ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
+        ${app('colaboracions', 'Col·laboracions', '#colaboracions', { n: collabs, title: `${collabs} col·laboracions previstes` })}
         ${app('proposa', 'Nova sortida', '#proposa')}
         ${app('web', 'Web del club', 'https://www.gravelcatalunya.com/', { ext: true })}
       </nav>
-      ${hidden ? `<p class="adm-note">Tens ${hidden} sortida${hidden > 1 ? 'es amagades' : ' amagada'}. Les trobaràs a Moderació.</p>` : ''}
-      <p class="adm-note muted">${words.length} paraules al filtre de comentaris</p>
+      <p class="adm-legend"><span class="adm-badge alert">1</span> hi ha feina pendent <span class="sep">·</span> <span class="adm-badge">12</span> total de l’apartat</p>
     </section></div>`;
 }
 async function admModeration(my) {
