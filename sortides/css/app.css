@@ -523,3 +523,34 @@ footer{flex-shrink:0}
 .table-view summary{cursor:pointer;font-weight:700;color:var(--brand-text);padding:6px 0}
 .table-view .tablewrap{margin:10px 0 0}
 @media (max-width:767px){.share-grid{grid-template-columns:1fr}.vbar .lab{font-size:.58rem}}
+
+/* Avantatges de la sortida (només comunitat registrada) */
+.pbadge{position:absolute;right:10px;top:10px;background:var(--brand);color:var(--on-brand);border-radius:999px;padding:5px 11px;font:900 .66rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.tag.perk{border-color:var(--brand);background:var(--brand);color:var(--on-brand)}
+.card.perks{border:2px solid var(--brand);background:linear-gradient(180deg,var(--brand-soft),var(--surface) 70%)}
+.card.perks.off{border:1px dashed var(--line);background:var(--surface)}
+.card.perks.off p{margin:0 0 12px}
+.perk-flag{display:inline-block;font:900 .62rem/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--brand-text);margin-bottom:8px}
+.card.perks>h2{color:var(--ink);font-size:.95rem}
+.perk-by{margin:-4px 0 12px;font-size:.92rem;color:var(--muted)}
+.perk-by b{color:var(--ink)}
+.perk-list{display:grid;gap:10px;margin-bottom:10px}
+.perk{min-width:0}
+.perk-l{display:block;font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:4px}
+.perk p{margin:0}
+.perk-code{display:flex;gap:8px;align-items:center;min-width:0}
+.perk-code code{flex:1;min-width:0;overflow-wrap:anywhere;font:800 1.05rem/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;padding:10px 12px;border:2px dashed var(--brand);border-radius:12px;background:var(--surface);color:var(--ink)}
+.perk-note{font-size:.86rem;color:var(--muted);margin:4px 0 10px}
+.card.perks.teaser p{margin:0 0 12px}
+.perks-dlg{max-width:100%}
+dialog:has(.perks-dlg){width:min(720px,calc(100vw - 24px))}
+.pk-h{font:800 .8rem/1.2 var(--display);text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:6px 0 10px}
+.perk-row{display:grid;grid-template-columns:190px minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:center;margin-bottom:8px}
+.perk-row select,.perk-row input{border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:9px 10px;min-height:42px;width:100%;min-width:0;color:var(--ink);font:inherit}
+.perk-row select:focus,.perk-row input:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px var(--brand-soft)}
+@media (max-width:600px){
+  .perk-row{grid-template-columns:1fr auto;padding:10px;border:1px solid var(--line);border-radius:14px}
+  .perk-row select{grid-column:1}
+  .perk-row [data-del]{grid-column:2;grid-row:1}
+  .perk-row input{grid-column:1 / -1}
+}

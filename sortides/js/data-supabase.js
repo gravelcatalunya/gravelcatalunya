@@ -18,7 +18,7 @@ window.createSupabaseStore = function (cfg) {
     track: r.track_url || '', trackSoon: !!r.track_soon, thumb: r.track_thumb || '', start: r.start_place || '', province: r.province,
     level: r.difficulty, count: r.signups_count || 0, cancelled: !!r.cancelled, cancelReason: r.cancel_reason || '',
     km: r.distance_km != null ? Number(r.distance_km) : null, up: r.elevation_gain ?? null,
-    gpxPath: r.gpx_path || null,
+    gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks,
     gpxUrl: r.gpx_path ? sb.storage.from(GPX).getPublicUrl(r.gpx_path, { download: `${r.slug || 'sortida'}.gpx` }).data.publicUrl : '',
     trackData: r.track_points ? { ...r.track_points, km: Number(r.distance_km) || 0, up: r.elevation_gain || 0 } : null,
   });
@@ -61,7 +61,7 @@ window.createSupabaseStore = function (cfg) {
     async listRides() {
       const since = new Date(Date.now() - PAST_DAYS * 864e5).toISOString();
       const rows = ok(await sb.from('rides')
-        .select('id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,organizer:profiles!rides_organizer_id_fkey(username)')
+        .select('id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,organizer:profiles!rides_organizer_id_fkey(username)')
         .gte('date', since).order('date', { ascending: true }));
       return rows.map(mapRide);
     },
@@ -73,12 +73,16 @@ window.createSupabaseStore = function (cfg) {
       if (!r && !byId) r = ok(await sb.from('rides').select(sel).eq('slug_old', key).maybeSingle());
       if (!r) return null;
       const ride = mapRide(r);
-      ride.participants = []; ride.comments = [];
+      ride.participants = []; ride.comments = []; ride.perks = null;
       if (loggedIn) {
-        const [s, c] = await Promise.all([
+        const [s, c, pk] = await Promise.all([
           sb.from('signups').select('user_id,created_at,profile:profiles!signups_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
           sb.from('comments').select('id,body,created_at,edited_at,user_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
+          // Avantatges: la base de dades només els torna a persones registrades amb el compte actiu
+          sb.from('ride_perks').select('title,partner,note,items').eq('ride_id', r.id).maybeSingle(),
         ]);
+        const p = pk.error ? null : pk.data;
+        if (p) ride.perks = { title: p.title, partner: p.partner || '', note: p.note || '', items: Array.isArray(p.items) ? p.items : [] };
         ride.participants = ok(s).map((x) => ({ id: x.user_id, name: x.profile?.username || '' }));
         ride.comments = ok(c).map((x) => ({ id: x.id, userId: x.user_id, name: x.profile?.username || '', text: x.body, at: x.created_at, editedAt: x.edited_at }));
       }
@@ -117,6 +121,11 @@ window.createSupabaseStore = function (cfg) {
       const r = ok(await sb.from('rides').insert(row).select('id,slug').single());
       if (d.organizerId === meId) await sb.from('signups').insert({ ride_id: r.id, user_id: meId });
       return r.slug;
+    },
+    // Avantatges (només administració). perks = null els desactiva.
+    async savePerks(rideId, perks) {
+      if (!perks) { ok(await sb.from('ride_perks').delete().eq('ride_id', rideId).select('ride_id')); return; }
+      ok(await sb.from('ride_perks').upsert({ ride_id: rideId, title: perks.title, partner: perks.partner || null, note: perks.note || null, items: perks.items }).select('ride_id').single());
     },
     async setCancelled(id, cancelled, reason) {
       ok(await sb.from('rides').update({ cancelled, cancel_reason: cancelled ? (reason || null) : null }).eq('id', id).select('id').single());

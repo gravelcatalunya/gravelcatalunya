@@ -175,7 +175,7 @@ function rideCard(r, past = false) {
   const meta = [esc(r.start || r.province), ...statsLine(r)].join(' • ');
   return `<a class="rcard${past ? ' past' : ''}${r.cancelled ? ' cancelled' : ''}" href="#sortida-${esc(rideKey(r))}">
     <div class="pic"><img loading="lazy" decoding="async" width="800" height="400" src="${esc(safeImg(r.image))}" alt="">
-      <span class="dchip"><b>${d.getDate()}</b><span>${MSHORT[d.getMonth()]}</span></span>${r.cancelled ? '<span class="xbadge">Anul·lada</span>' : ''}</div>
+      <span class="dchip"><b>${d.getDate()}</b><span>${MSHORT[d.getMonth()]}</span></span>${r.cancelled ? '<span class="xbadge">Anul·lada</span>' : r.hasPerks ? '<span class="pbadge">Avantatges</span>' : ''}</div>
     <div class="body">
       <span class="when">${WDL[d.getDay()]} ${d.getDate()} ${deMonth(d.getMonth())} • ${hour(d)}</span>
       <h3>${esc(r.title)}</h3>
@@ -286,7 +286,7 @@ async function detail(id, my) {
         <div class="dark">
           <span class="when">${esc(open ? whenLine(r.date) : longDate(r.date))}</span>
           <h1>${esc(r.title)}</h1><p class="meta">${meta}</p>
-          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span><span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}</div>
+          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span><span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}${r.hasPerks && !r.cancelled ? '<span class="tag perk">Avantatges per a la comunitat</span>' : ''}</div>
         </div>
       </section>
       <aside class="dside">
@@ -294,6 +294,7 @@ async function detail(id, my) {
           <div class="count"><b>${r.count}</b><span>${r.cancelled ? (r.count === 1 ? 'persona apuntada' : 'persones apuntades') : open ? (r.count === 1 ? 'persona hi va' : 'persones hi van') : (r.count === 1 ? 'persona hi va anar' : 'persones hi van anar')}</span></div>
           ${ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
           ${joinHtml}</div>
+        ${perksHTML(r)}
         <div class="card"><h2>Comparteix i descarrega</h2><div class="acts-grid">
           <button class="btn block" id="shareRide">Comparteix la sortida</button>
           ${open && !r.cancelled ? '<button class="btn ghost block" id="icsRide">Afegeix al calendari</button>' : ''}
@@ -318,6 +319,13 @@ async function detail(id, my) {
 
   $('#needLogin')?.addEventListener('click', () => openLogin());
   $('#needLogin2')?.addEventListener('click', () => openLogin());
+  $('#needLogin3')?.addEventListener('click', () => openLogin());
+  $('#editPerks')?.addEventListener('click', () => openPerks(r));
+  $$('[data-copyperk]').forEach((b) => b.addEventListener('click', async () => {
+    const v = r.perks?.items[Number(b.dataset.copyperk)]?.value || '';
+    try { await navigator.clipboard.writeText(v); toast('Codi copiat.'); }
+    catch (e) { const c = b.parentElement.querySelector('code'); const sel = getSelection(); const rg = document.createRange(); rg.selectNodeContents(c); sel.removeAllRanges(); sel.addRange(rg); toast('Selecciona’l i copia’l.'); }
+  }));
   $('#toggleJoin')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try {
       if (joined) await store.leave(r.id, u.id); else await store.join(r.id, u.id);
@@ -1088,6 +1096,94 @@ function openLogin(tab = 'in') {
           $('#okC').addEventListener('click', () => dlg.close());
         }
       } catch (err) { cap.reset(); showLErr(errText(err)); }
+    });
+  });
+}
+/* ---------------- Avantatges de la sortida ----------------
+   Col·laboracions amb empreses: codis de descompte, enllaços o condicions especials.
+   Només l’administració els activa i els edita, i només els veuen les persones
+   registrades (la base de dades no els envia a ningú més). */
+const PERK_KINDS = [['code', 'Codi de descompte'], ['link', 'Enllaç (botó)'], ['text', 'Text']];
+const PERK_PH = {
+  code: ['Codi de descompte (10 %)', 'GRAVELCAT10'],
+  link: ['Inscripció amb descompte', 'https://…'],
+  text: ['Avituallament', 'Cafè gratuït al punt de sortida'],
+};
+function perksHTML(r) {
+  if (r.perks && active()) {
+    const p = r.perks;
+    const items = p.items.map((it, i) => {
+      if (it.kind === 'code') return `<div class="perk"><span class="perk-l">${esc(it.label)}</span><div class="perk-code"><code>${esc(it.value)}</code><button type="button" class="btn ghost small" data-copyperk="${i}">Copia</button></div></div>`;
+      if (it.kind === 'link') { const u = safeUrl(it.value); return u ? `<a class="btn block" href="${esc(u)}" target="_blank" rel="noopener sponsored">${esc(it.label)}</a>` : ''; }
+      return `<div class="perk"><span class="perk-l">${esc(it.label)}</span><p>${esc(it.value)}</p></div>`;
+    }).join('');
+    return `<div class="card perks"><span class="perk-flag">Només per a la comunitat</span><h2>${esc(p.title)}</h2>
+      ${p.partner ? `<p class="perk-by">Amb la col·laboració de <b>${esc(p.partner)}</b></p>` : ''}
+      <div class="perk-list">${items}</div>${p.note ? `<p class="perk-note">${esc(p.note)}</p>` : ''}
+      ${isAdmin() ? '<button type="button" class="btn ghost small" id="editPerks">Edita els avantatges</button>' : ''}</div>`;
+  }
+  if (r.hasPerks && !r.cancelled && !ME) {
+    return `<div class="card perks teaser"><span class="perk-flag">Només per a la comunitat</span><h2>Avantatges</h2>
+      <p>Aquesta sortida té avantatges per a les persones registrades, com descomptes o condicions especials.</p>
+      <button type="button" class="btn block" id="needLogin3">Entra o registra’t per veure’ls</button></div>`;
+  }
+  if (isAdmin()) {
+    return `<div class="card perks off"><h2>Avantatges</h2>
+      <p class="muted">Codis de descompte, enllaços o condicions especials d’una col·laboració. Només els veuran les persones registrades.</p>
+      <button type="button" class="btn ghost small" id="editPerks">Activa els avantatges</button></div>`;
+  }
+  return '';
+}
+function openPerks(r) {
+  dlg.onclose = null;
+  const p = r.perks || { title: 'Avantatges per a la comunitat', partner: '', note: '', items: [{ kind: 'code', label: '', value: '' }] };
+  let items = p.items.map((x) => ({ ...x }));
+  dlg.innerHTML = `<div class="dlg perks-dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button>
+    <h2>Avantatges</h2><p>Només els veuran les persones registrades. Els visitants només veuran que la sortida en té.</p>
+    <form id="pkF" novalidate>
+      ${field('pkTitle', 'Títol de l’apartat', 'text', 'maxlength="80"')}
+      ${field('pkPartner', 'Empresa o entitat col·laboradora (opcional)', 'text', 'maxlength="80"')}
+      <div class="field"><label for="pkNote">Condicions o nota (opcional)</label><textarea id="pkNote" maxlength="600" style="min-height:80px" placeholder="Vàlid fins al…, un sol ús per persona…"></textarea></div>
+      <h3 class="pk-h">Elements</h3>
+      <div id="pkRows"></div>
+      <button type="button" class="btn ghost small" id="pkAdd">+ Afegeix un element</button>
+      <p class="hint" style="margin-top:8px">Els codis surten amb un botó per copiar-los i els enllaços, com un botó. Fins a 8 elements.</p>
+      <p class="err" id="lErr" hidden></p>
+      <div class="row" style="justify-content:space-between">${r.perks ? '<button type="button" class="btn danger" id="pkOff">Desactiva</button>' : '<span></span>'}<button class="btn" type="submit">Desa</button></div>
+    </form></div>`;
+  $('#pkTitle').value = p.title; $('#pkPartner').value = p.partner || ''; $('#pkNote').value = p.note || '';
+  const read = () => { items = $$('.perk-row', dlg).map((row) => ({ kind: row.querySelector('[data-f=kind]').value, label: row.querySelector('[data-f=label]').value, value: row.querySelector('[data-f=value]').value })); };
+  const draw = () => {
+    $('#pkRows').innerHTML = items.map((it, i) => `<div class="perk-row">
+      <select data-f="kind" aria-label="Tipus de l’element ${i + 1}">${PERK_KINDS.map(([k, l]) => `<option value="${k}"${it.kind === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <input type="text" data-f="label" maxlength="60" aria-label="Nom de l’element ${i + 1}" placeholder="${esc(PERK_PH[it.kind][0])}" value="${esc(it.label)}">
+      <input type="text" data-f="value" maxlength="400" aria-label="Valor de l’element ${i + 1}" placeholder="${esc(PERK_PH[it.kind][1])}" value="${esc(it.value)}"${it.kind === 'link' ? ' inputmode="url"' : ''}>
+      <button type="button" class="linkbtn" data-del="${i}">Treu</button></div>`).join('') || '<p class="muted" style="margin:0 0 10px">Encara no hi ha cap element.</p>';
+    $('#pkAdd').hidden = items.length >= 8;
+    $$('[data-del]', dlg).forEach((b) => b.addEventListener('click', () => { read(); items.splice(Number(b.dataset.del), 1); draw(); }));
+    $$('[data-f=kind]', dlg).forEach((sel) => sel.addEventListener('change', () => { read(); draw(); }));
+  };
+  draw();
+  if (!dlg.open) dlg.showModal();
+  $('#dlgX').addEventListener('click', () => dlg.close());
+  $('#pkAdd').addEventListener('click', () => { read(); items.push({ kind: 'code', label: '', value: '' }); draw(); $$('.perk-row [data-f=label]', dlg).pop()?.focus(); });
+  $('#pkOff')?.addEventListener('click', async () => {
+    if (!(await confirmDlg('Els avantatges d’aquesta sortida es deixaran de mostrar i s’esborraran.', 'Desactiva'))) return openPerks(r);
+    try { await store.savePerks(r.id, null); toast('Avantatges desactivats.'); route(true); } catch (err) { toast(errText(err)); }
+  });
+  $('#pkF').addEventListener('submit', (e) => {
+    e.preventDefault(); $('#lErr').hidden = true; read();
+    const title = $('#pkTitle').value.trim(), partner = $('#pkPartner').value.trim(), note = $('#pkNote').value.trim();
+    const list = items.map((it) => ({ kind: it.kind, label: it.label.trim(), value: it.value.trim() })).filter((it) => it.label || it.value);
+    if (!title) return showLErr('Posa un títol a l’apartat.');
+    if (!list.length && !note) return showLErr('Afegeix almenys un element o una nota.');
+    for (const it of list) {
+      if (!it.label || !it.value) return showLErr('Cada element necessita un nom i un valor.');
+      if (it.kind === 'link' && !/^https:\/\/[^\s<>"]+$/.test(it.value)) return showLErr(`L’enllaç «${it.label}» ha de començar per https://`);
+    }
+    busy(e.submitter, async () => {
+      try { await store.savePerks(r.id, { title, partner, note, items: list }); dlg.close(); toast('Avantatges desats.'); route(true); }
+      catch (err) { showLErr(errText(err)); }
     });
   });
 }
