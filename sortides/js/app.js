@@ -1104,7 +1104,7 @@ function hBars(rows, nameKey, valKey, one, many) {
 }
 let statsPeriod = '12m';
 // Gràfics de l'apartat d'estadístiques (barres en HTML: es llegeixen bé a qualsevol mida i amb lector de pantalla)
-const niceMax = (v) => { if (v <= 4) return Math.max(1, v); const p = 10 ** Math.floor(Math.log10(v)); const f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+const niceMax = (v) => { if (v <= 10) return Math.max(2, v + (v % 2)); const p = 10 ** Math.floor(Math.log10(v)); const f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
 function colLabel(r, i, n) {
   if (r.year != null) return { lab: String(r.year), tip: String(r.year) };
   const [y, m] = r.month.split('-').map(Number);
@@ -1120,7 +1120,7 @@ function colChart(rows, key, unit) {
     <div class="cc-plot${rows.length > 14 ? ' dense' : ''}" style="grid-template-columns:repeat(${rows.length},minmax(0,1fr))">
       ${rows.map((r, i) => { const v = vals[i], { lab, tip } = colLabel(r, i, rows.length);
         return `<div class="cc-col${i % 2 ? ' odd' : ''}${r.month === curKey ? ' cur' : ''}${v === max ? ' peak' : ''}" tabindex="0" data-tip="${esc(`${tip}: ${fmtNum(v)}`)}" aria-label="${esc(`${tip}: ${fmtNum(v)} ${unit}`)}">
-          <span class="cc-bar" style="height:${v ? Math.max(3, (v / top) * 100).toFixed(1) : 0}%">${v ? `<b>${fmtNum(v)}</b>` : ''}</span><span class="cc-lab">${lab}</span></div>`; }).join('')}
+          <span class="cc-bar${v ? '' : ' zero'}" style="height:${v ? Math.max(3, (v / top) * 100).toFixed(1) + '%' : '3px'}">${v ? `<b>${fmtNum(v)}</b>` : ''}</span><span class="cc-lab">${lab}</span></div>`; }).join('')}
     </div></figure>`;
 }
 function spark(vals) {

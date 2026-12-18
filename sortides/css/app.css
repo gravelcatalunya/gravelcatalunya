@@ -908,3 +908,9 @@ nav.main a{white-space:nowrap}
 .cc-col.cur .cc-bar{box-shadow:none;outline:2px solid var(--c);outline-offset:2px}
 .cc-col.cur .cc-lab{visibility:visible !important}
 .kpi-spark polyline{vector-effect:non-scaling-stroke}
+/* Mes actual marcat amb un punt sota l'etiqueta (sense marc a la barra); mesos a zero amb una marca discreta */
+.cc-col.cur .cc-bar{outline:none;box-shadow:none}
+.cc-col.cur .cc-lab::after{content:'';display:block;width:5px;height:5px;margin:3px auto 0;border-radius:50%;background:var(--c)}
+.cc-bar.zero{background:var(--line);border-radius:2px}
+.cc-plot{gap:clamp(3px,1.4cqi,10px)}
+.cc-bar{max-width:44px;width:100%;margin-inline:auto}
