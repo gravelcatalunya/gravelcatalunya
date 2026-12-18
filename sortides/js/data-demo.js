@@ -214,21 +214,29 @@ window.createDemoStore = function () {
     async removeImage() {},
     async uploadGpx() { return null; },   // a la demostració el GPX es genera a partir del track simplificat
     async removeGpx() {},
-    async adminStats() {
+    async adminStats(period = '12m') {
       if (!isAdmin()) deny('Només per a l’administració.');
-      const now = new Date(), rr = S.rides.filter((r) => !r.cancelled);
-      const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1); return d; }).map((d) => {
+      const now = new Date(), cy = now.getFullYear(), rr = S.rides.filter((r) => !r.cancelled && (r.reviewStatus || 'published') === 'published');
+      const firstY = cy - 3;   // la demo s'inventa tres anys d'història
+      let start, n;
+      if (/^\d{4}$/.test(period)) { start = new Date(+period, 0, 1); n = 12; }
+      else if (period === 'all') { start = new Date(firstY, 0, 1); n = (cy - firstY) * 12 + now.getMonth() + 1; }
+      else { period = '12m'; start = new Date(cy, now.getMonth() - 11, 1); n = 12; }
+      const months = Array.from({ length: n }, (_, i) => new Date(start.getFullYear(), start.getMonth() + i, 1)).map((d) => {
         const e = new Date(d.getFullYear(), d.getMonth() + 1, 1), inM = rr.filter((r) => new Date(r.date) >= d && new Date(r.date) < e);
-        const seed = (d.getMonth() * 7 + 3) % 9; // dades d’exemple per als mesos sense sortides
+        const k = d.getFullYear() * 12 + d.getMonth(), seed = (k * 7 + 3) % 9, grow = 1 + (d.getFullYear() - firstY) * 0.35;   // dades d’exemple
+        const fake = d < new Date(cy, now.getMonth() + 1, 1);
         return { month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
-          rides: inM.length || seed % 5 + 2, signups: inM.reduce((n, r) => n + r.participants.length, 0) || seed * 4 + 9,
-          people: new Set(inM.flatMap((r) => r.participants)).size || seed * 3 + 7, newUsers: seed % 4 + 1 };
+          rides: inM.length || (fake ? Math.round((seed % 5 + 2) * grow) : 0), signups: inM.reduce((t, r) => t + r.participants.length, 0) || (fake ? Math.round((seed * 4 + 9) * grow) : 0),
+          people: new Set(inM.flatMap((r) => r.participants)).size || (fake ? Math.round((seed * 3 + 7) * grow) : 0), newUsers: fake ? Math.round((seed % 4 + 1) * grow) : 0 };
       });
+      const yrs = {}; months.forEach((m) => { const y = +m.month.slice(0, 4); yrs[y] = yrs[y] || { year: y, rides: 0, signups: 0, people: 0, newUsers: 0 }; ['rides', 'signups', 'newUsers'].forEach((k) => { yrs[y][k] += m[k]; }); yrs[y].people = Math.max(yrs[y].people, Math.round(m.people * 2.4)); });
       const prov = {}; rr.forEach((r) => { prov[r.province] = prov[r.province] || { province: r.province, rides: 0, signups: 0 }; prov[r.province].rides++; prov[r.province].signups += r.participants.length; });
-      const org = {}; rr.forEach((r) => { const n = nameOf(r.organizerId); if (!n) return; org[n] = org[n] || { username: n, rides: 0, signups: 0 }; org[n].rides++; org[n].signups += r.participants.length; });
-      return wait({ months, provinces: Object.values(prov).sort((a, b) => b.rides - a.rides), organizers: Object.values(org).sort((a, b) => b.rides - a.rides),
-        totals: { users: S.users.length, rides: months.reduce((n, m) => n + m.rides, 0), signups: months.reduce((n, m) => n + m.signups, 0), cancelled: S.rides.filter((r) => r.cancelled).length,
-          km: rr.filter((r) => new Date(r.date) < now).reduce((n, r) => n + (r.trackData?.km || 0), 0) } });
+      const org = {}; rr.forEach((r) => { const nm = nameOf(r.organizerId); if (!nm) return; org[nm] = org[nm] || { username: nm, rides: 0, signups: 0 }; org[nm].rides++; org[nm].signups += r.participants.length; });
+      return wait({ period, months, years: Object.values(yrs), available: [cy, cy - 1, cy - 2, cy - 3],
+        provinces: Object.values(prov).sort((a, b) => b.rides - a.rides), organizers: Object.values(org).sort((a, b) => b.rides - a.rides),
+        totals: { users: S.users.length, newUsers: months.reduce((t, m) => t + m.newUsers, 0), rides: months.reduce((t, m) => t + m.rides, 0), signups: months.reduce((t, m) => t + m.signups, 0), cancelled: S.rides.filter((r) => r.cancelled).length,
+          km: rr.filter((r) => new Date(r.date) < now).reduce((t, r) => t + (r.trackData?.km || 0), 0) } });
     },
     async profileStats(username) {
       if (!active()) deny('Cal haver entrat.');

@@ -145,7 +145,8 @@ window.createSupabaseStore = function (cfg) {
       return path;
     },
     async removeGpx(path) { if (path) await sb.storage.from(GPX).remove([path]); },
-    async adminStats() { return ok(await sb.rpc('admin_stats')); },
+    // period: '12m' (últims 12 mesos), un any ('2026') o 'all' (des del principi)
+    async adminStats(period = '12m') { return ok(await sb.rpc('admin_stats', { period })); },
     async profileStats(username) { return ok(await sb.rpc('profile_stats', { p_username: username })); },
     async saveRide(d, id, meId) {
       const row = {

@@ -826,6 +826,16 @@ function modRow(r, kind) {
       ${kind === 'pending' ? `<button class="btn small" data-approve="${esc(r.id)}">Aprova</button><button class="btn ghost small" data-reject="${esc(r.id)}">Rebutja</button>` : ''}
       ${kind === 'hidden' ? `<button class="btn small" data-show="${esc(r.id)}">Mostra-la</button>` : ''}</div></li>`;
 }
+function wireStats() {
+  $('#stPeriod')?.addEventListener('change', async (e) => {
+    statsPeriod = e.target.value; e.target.disabled = true;
+    try {
+      const st = await store.adminStats(statsPeriod);
+      const box = $('#admStats'); if (!box) return;
+      box.outerHTML = statsHTML(st); wireStats(); $('#stPeriod')?.focus();
+    } catch (err) { toast(errText(err)); e.target.disabled = false; }
+  });
+}
 function moderationHTML(mod) {
   const pending = mod.filter((r) => r.reviewStatus === 'pending');
   const hidden = mod.filter((r) => r.hidden && r.reviewStatus === 'published');
@@ -869,7 +879,7 @@ function wireWords() {
 }
 async function admin(my) {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
-  const [users, rides, stats, mod, views, words] = await Promise.all([store.adminUsers(), store.listRides(), store.adminStats().catch(() => null),
+  const [users, rides, stats, mod, views, words] = await Promise.all([store.adminUsers(), store.listRides(), store.adminStats(statsPeriod).catch(() => null),
     store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => [])]);
   if (my !== seq) return;
   const q = adminQuery.toLowerCase();
@@ -896,6 +906,7 @@ async function admin(my) {
     </tbody></table></div>
     ${wordsHTML(words)}</div>`;
   wireModeration(mod);
+  wireStats();
   wireWords();
   let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
   $$('[data-role]').forEach((s) => s.addEventListener('change', async () => {
@@ -948,32 +959,49 @@ function barChart(rows, key, label) {
   const max = Math.max(1, ...rows.map((r) => r[key]));
   const peak = rows.findIndex((r) => r[key] === max);
   return `<figure class="bars" aria-label="${esc(label)}">
-    <div class="bars-plot">${rows.map((r, i) => { const [y, m] = r.month.split('-').map(Number); const lab = `${MSHORT[m - 1]}${m === 1 ? ' ' + String(y).slice(2) : ''}`;
-      return `<div class="vbar" tabindex="0" data-tip="${esc(`${MONTHS[m - 1]} ${y}: ${fmtNum(r[key])}`)}"><span class="fill" style="height:${(r[key] / max * 100).toFixed(1)}%">${i === peak && r[key] ? `<em>${fmtNum(r[key])}</em>` : ''}</span><span class="lab">${lab}</span></div>`; }).join('')}</div>
+    <div class="bars-plot${rows.length > 14 ? ' dense' : ''}" style="grid-template-columns:repeat(${rows.length},minmax(0,${rows.length < 6 ? '110px' : '1fr'}));${rows.length < 6 ? 'justify-content:space-around;' : ''}">${rows.map((r, i) => {
+      let lab, tip;
+      if (r.year != null) { lab = String(r.year); tip = `${r.year}: ${fmtNum(r[key])}`; }
+      else { const [y, m] = r.month.split('-').map(Number); lab = rows.length > 14 ? (m === 1 || i === 0 ? String(y) : '') : `${MSHORT[m - 1]}${m === 1 ? ' ' + String(y).slice(2) : ''}`; tip = `${MONTHS[m - 1]} ${y}: ${fmtNum(r[key])}`; }
+      return `<div class="vbar" tabindex="0" data-tip="${esc(tip)}"><span class="fill" style="height:${(r[key] / max * 100).toFixed(1)}%">${i === peak && r[key] ? `<em>${fmtNum(r[key])}</em>` : ''}</span><span class="lab">${lab}</span></div>`; }).join('')}</div>
   </figure>`;
 }
 function hBars(rows, nameKey, valKey, one, many) {
   const max = Math.max(1, ...rows.map((r) => Number(r[valKey])));
   return `<div class="hbars">${rows.map((r) => `<div class="hrow"><span class="hname">${esc(r[nameKey])}</span><span class="htrack"><span class="hfill" style="width:${(Number(r[valKey]) / max * 100).toFixed(1)}%"></span></span><span class="hval">${fmtNum(r[valKey])} ${Number(r[valKey]) === 1 ? one : many}</span></div>`).join('')}</div>`;
 }
+let statsPeriod = '12m';
 function statsHTML(st) {
   if (!st) return '';
   const t = st.totals || {};
-  return `<section class="adm-stats">
-    <h2 class="section-title">Estadístiques <span class="muted small">· últims 12 mesos</span></h2>
+  const per = st.period || '12m';
+  const years = (st.available || []).map(Number);
+  const opts = [['12m', 'Últims 12 mesos'], ...years.map((y) => [String(y), `Any ${y}`]), ['all', 'Des del principi']];
+  // Amb més de dos anys de dades, els gràfics es fan per anys (i el detall per mesos queda a la taula)
+  const byYear = st.months.length > 24 && (st.years || []).length > 1;
+  const series = byYear ? st.years : st.months;
+  const unit = byYear ? 'any' : 'mes';
+  return `<section class="adm-stats" id="admStats">
+    <div class="st-head"><h2 class="section-title">Estadístiques</h2>
+      <label class="st-period"><span class="sr">Període</span><select id="stPeriod">${opts.map(([v, l]) => `<option value="${v}"${v === per ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
     ${DEMO ? '<p class="muted" style="margin:-6px 0 14px">Mode demostració: els mesos sense sortides mostren xifres d’exemple.</p>' : ''}
     <div class="stats">
       <div><b>${fmtNum(t.rides)}</b>sortides fetes o previstes</div>
       <div><b>${fmtNum(t.signups)}</b>inscripcions</div>
       <div><b>${fmtNum(t.km)}</b>km de sortides fetes</div>
       <div><b>${fmtNum(t.cancelled)}</b>sortides anul·lades</div>
+      ${t.newUsers != null ? `<div><b>${fmtNum(t.newUsers)}</b>altes noves</div>` : ''}
     </div>
     <div class="chart-grid">
-      <div class="card"><h2>Sortides per mes</h2>${barChart(st.months, 'rides', 'Sortides per mes')}</div>
-      <div class="card"><h2>Persones diferents per mes</h2>${barChart(st.months, 'people', 'Persones diferents per mes')}</div>
+      <div class="card"><h2>Sortides per ${unit}</h2>${barChart(series, 'rides', `Sortides per ${unit}`)}</div>
+      <div class="card"><h2>Persones diferents per ${unit}</h2>${barChart(series, 'people', `Persones diferents per ${unit}`)}</div>
       <div class="card"><h2>Províncies més actives</h2>${st.provinces.length ? hBars(st.provinces, 'province', 'rides', 'sortida', 'sortides') : '<p class="muted">Encara no hi ha dades.</p>'}</div>
       <div class="card"><h2>Qui organitza més</h2>${st.organizers.length ? hBars(st.organizers.slice(0, 8), 'username', 'rides', 'sortida', 'sortides') : '<p class="muted">Encara no hi ha dades.</p>'}</div>
     </div>
+    ${byYear ? `<details class="table-view"><summary>Veure les dades per any en una taula</summary>
+      <div class="tablewrap"><table><thead><tr><th>Any</th><th>Sortides</th><th>Inscripcions</th><th>Persones diferents</th><th>Altes noves</th></tr></thead><tbody>
+      ${st.years.map((r) => `<tr><td>${r.year}</td><td>${fmtNum(r.rides)}</td><td>${fmtNum(r.signups)}</td><td>${fmtNum(r.people)}</td><td>${fmtNum(r.newUsers)}</td></tr>`).join('')}
+      </tbody></table></div></details>` : ''}
     <details class="table-view"><summary>Veure les dades per mes en una taula</summary>
       <div class="tablewrap"><table><thead><tr><th>Mes</th><th>Sortides</th><th>Inscripcions</th><th>Persones diferents</th><th>Altes noves</th></tr></thead><tbody>
       ${st.months.map((r) => { const [y, m] = r.month.split('-').map(Number); return `<tr><td>${MONTHS[m - 1]} ${y}</td><td>${r.rides}</td><td>${r.signups}</td><td>${r.people}</td><td>${r.newUsers}</td></tr>`; }).join('')}

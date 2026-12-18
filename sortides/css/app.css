@@ -649,3 +649,11 @@ nav.main a{white-space:nowrap}
 .wchip button{border:0;background:transparent;color:var(--muted);font-size:1rem;line-height:1;width:22px;height:22px;border-radius:50%;cursor:pointer}
 .wchip button:hover{background:#FFE3E3;color:#C92A2A}
 .collab-opt{display:grid;gap:10px}
+
+/* Estadístiques: selector de període i gràfics amb molts mesos */
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.st-head .section-title{margin:0}
+.st-period select{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:9px 34px 9px 12px;min-height:42px;font:700 .9rem/1.2 inherit;color:var(--ink)}
+.bars-plot.dense{gap:2px}
+.bars-plot.dense .vbar .lab{font-size:.62rem;overflow:visible;white-space:nowrap}
+.bars-plot.dense .vbar em{font-size:.62rem}
