@@ -1,7 +1,7 @@
 // Capa de dades de demostració: imita Supabase però desa al navegador.
 // Serveix per provar l’app sense configurar res.
 window.createDemoStore = function () {
-  const KEY = 'gc-sortides-demo-v8';
+  const KEY = 'gc-sortides-demo-v9';
   const uid = () => Math.random().toString(36).slice(2, 10);
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (days, h, m) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -27,11 +27,10 @@ window.createDemoStore = function () {
   }
 
   // Mateix format d’adreça que genera la base de dades
-  const MCAT = ['gener', 'febrer', 'marc', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+  // Mateix format que la base de dades: DD-MM-AA i, si cal, -2, -3…
   const slugOf = (dateIso, title, taken) => {
-    const d = new Date(dateIso);
-    const t = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    const base = `${d.getDate()}-${MCAT[d.getMonth()]}-${d.getFullYear()}-${t}`.slice(0, 70).replace(/-+$/, '');
+    const d = new Date(dateIso), p2 = (n) => String(n).padStart(2, '0');
+    const base = `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${p2(d.getFullYear() % 100)}`;
     let c = base, n = 1; while (taken.includes(c)) c = `${base}-${++n}`; return c;
   };
 

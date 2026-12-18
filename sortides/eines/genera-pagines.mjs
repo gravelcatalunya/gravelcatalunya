@@ -1,8 +1,9 @@
-// Genera una pàgina petita per a cada sortida (carpeta s/) amb les etiquetes
-// que llegeixen WhatsApp, Telegram i les xarxes per mostrar la vista prèvia
-// (títol, data i imatge). La pàgina redirigeix a la fitxa de l’app.
+// Genera una pàgina petita per a cada sortida (sortida-06-02-27.html, a la carpeta
+// de l’app) amb les etiquetes que llegeixen WhatsApp, Telegram i les xarxes per
+// mostrar la vista prèvia (títol, data i imatge). GitHub Pages la serveix també
+// sense «.html»: /sortides/sortida-06-02-27. La pàgina redirigeix a la fitxa de l’app.
 // Ús: node eines/genera-pagines.mjs <carpeta de l’app>
-import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { readFile, writeFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const dir = process.argv[2] || '.';
@@ -25,7 +26,6 @@ const fmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', weekday: 
 const plain = (html) => String(html || '').replace(/<\/(p|li)>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const SLUG = /^[a-z0-9-]{1,100}$/;
 
-await mkdir(join(dir, 's'), { recursive: true });
 const keep = new Set();
 for (const r of rides) {
   if (!SLUG.test(r.slug)) continue;
@@ -34,7 +34,7 @@ for (const r of rides) {
     r.distance_km ? `${String(r.distance_km).replace('.', ',')} km` : '', r.elevation_gain ? `↗ ${r.elevation_gain} m` : '', LEV[r.difficulty] || ''].filter(Boolean).join(' · ');
   const title = `${r.cancelled ? 'ANUL·LADA · ' : ''}${r.title}`;
   const desc = `${facts}. ${plain(r.description)}`.slice(0, 280);
-  const target = `../#sortida-${r.slug}`;
+  const target = `./#sortida-${r.slug}`;
   const html = `<!doctype html>
 <html lang="ca"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -55,11 +55,13 @@ for (const r of rides) {
 </head><body><p><a href="${esc(target)}">Obre la sortida «${esc(r.title)}»</a></p>
 <script>location.replace(${JSON.stringify(target)});</script></body></html>
 `;
-  const file = `${r.slug}.html`;
+  const file = `sortida-${r.slug}.html`;
   keep.add(file);
-  const path = join(dir, 's', file);
+  const path = join(dir, file);
   const old = await readFile(path, 'utf8').catch(() => '');
   if (old !== html) await writeFile(path, html);
 }
-for (const f of await readdir(join(dir, 's'))) if (f.endsWith('.html') && !keep.has(f)) await unlink(join(dir, 's', f));
+// Només s’esborren les pàgines de sortides que ja no existeixen (cap altre fitxer de l’app)
+const PAGE = /^sortida-[a-z0-9-]{1,100}\.html$/;
+for (const f of await readdir(dir)) if (PAGE.test(f) && !keep.has(f)) await unlink(join(dir, f));
 console.log(`Pàgines generades: ${keep.size}`);

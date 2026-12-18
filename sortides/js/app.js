@@ -132,7 +132,7 @@ function plainText(html) {
 
 /* ---------------- Capçalera ---------------- */
 function renderHeader() {
-  const h = location.hash.slice(1) || 'inici';
+  const h = currentRoute();
   const links = [['inici', 'Sortides']];
   if (active()) links.push(['proposa', 'Proposa una sortida']);
   if (isAdmin()) links.push(['administracio', 'Administració']);
@@ -246,6 +246,7 @@ async function detail(id, my) {
   const r = await store.getRide(id, !!ME);
   if (my !== seq) return;
   if (!r) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix o s’ha esborrat. <a href="#inici">Torna al calendari</a></div></div>`; return; }
+  prettify(r, my);
   document.title = `${r.title} | Sortides Gravel Catalunya`;
   const u = active(); const joined = !!u && r.participants.some((p) => p.id === u.id);
   const open = isFuture(r); const track = safeUrl(r.track);
@@ -398,7 +399,38 @@ function downloadGpx(r) {
   // Sortides sense el fitxer original: es genera a partir del recorregut desat
   downloadText(GCTrack.toGpx(r.trackData.pts, r.title), 'application/gpx+xml', `${rideKey(r)}.gpx`);
 }
-const appUrl = (r) => location.href.split('#')[0] + '#sortida-' + rideKey(r);
+/* Adreces de les sortides.
+   Dins l’app es navega amb #sortida-06-02-27, però a la barra d’adreces es mostra
+   l’adreça curta /sortides/sortida-06-02-27, que és la pàgina amb vista prèvia que
+   genera l’acció de GitHub. Si aquesta pàgina encara no existeix (sortida acabada de
+   crear), es queda l’adreça amb #, que sempre funciona. */
+const BASE = location.pathname.replace(/[^/]*$/, '');
+const PRETTY_RE = /\/sortida-([a-z0-9-]{1,100})(?:\.html)?$/i;
+const appUrl = (r) => location.origin + BASE + '#sortida-' + rideKey(r);
+const prettyUrl = (r) => location.origin + BASE + 'sortida-' + rideKey(r);
+const prettyOk = new Map();
+async function hasPretty(r) {
+  if (DEMO || !/^https?:$/.test(location.protocol)) return false;
+  const k = rideKey(r);
+  if (!prettyOk.has(k)) {
+    prettyOk.set(k, fetch(prettyUrl(r), { method: 'HEAD', cache: 'no-store' }).then((x) => x.ok, () => false));
+  }
+  return prettyOk.get(k);
+}
+let lastHref = '';
+async function prettify(r, my) {
+  const ok = await hasPretty(r);
+  if (my !== seq) return;
+  const page = PRETTY_RE.test(location.pathname) ? BASE : location.pathname;
+  const want = ok ? BASE + 'sortida-' + rideKey(r) : page + '#sortida-' + rideKey(r);
+  if (location.pathname + location.hash !== want) { history.replaceState(history.state, '', want); lastHref = location.href; }
+}
+function currentRoute() {
+  const h = location.hash.slice(1);
+  if (h) return h;
+  const m = location.pathname.match(PRETTY_RE);
+  return m ? 'sortida-' + m[1].toLowerCase() : 'inici';
+}
 function icsFor(r) {
   const t = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const e = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, (m) => '\\' + m);
@@ -414,10 +446,7 @@ function icsFor(r) {
 }
 // Enllaç amb vista prèvia (pàgina generada a s/) si ja existeix; si no, l’enllaç directe a l’app
 async function shareUrl(r) {
-  if (DEMO || !/^https?:$/.test(location.protocol)) return appUrl(r);
-  const u = location.href.split('#')[0].replace(/[^/]*$/, '') + 's/' + encodeURIComponent(rideKey(r)) + '.html';
-  try { const res = await fetch(u, { method: 'HEAD', cache: 'no-store' }); if (res.ok) return u; } catch (e) { /* sense pàgina encara */ }
-  return appUrl(r);
+  return (await hasPretty(r)) ? prettyUrl(r) : appUrl(r);
 }
 async function openShare(r) {
   const url = await shareUrl(r);
@@ -1106,7 +1135,10 @@ let seq = 0;
 async function route(keepScroll = false, quiet = false) {
   const my = ++seq;
   document.title = 'Sortides | Gravel Catalunya';
-  const h = location.hash.slice(1) || 'inici';
+  const h = currentRoute();
+  // Si es navega des de l’adreça curta d’una sortida cap a una altra pàgina, es torna a l’adreça normal
+  if (location.hash && PRETTY_RE.test(location.pathname)) history.replaceState(history.state, '', BASE + location.hash);
+  lastHref = location.href;
   renderHeader();
   if (!quiet && !keepScroll) $('#app').innerHTML = '<div class="loading">Carregant…</div>';
   const y = window.scrollY;
@@ -1168,7 +1200,10 @@ async function init() {
   ridesEarly = store.listRides().then((v) => ({ v, t: Date.now() }), (e) => ({ e, t: Date.now() }));
   try { ME = await store.me(); } catch (e) { ME = null; }
   if (/[?&](code|error)=/.test(location.search)) setTimeout(() => history.replaceState(null, '', location.pathname + location.hash), 1500);
-  window.addEventListener('hashchange', () => route());
+  // Enrere i endavant: amb l’adreça curta no sempre hi ha «hashchange», per això també s’escolta «popstate»
+  const onNav = () => { if (location.href !== lastHref) route(); };
+  window.addEventListener('hashchange', onNav);
+  window.addEventListener('popstate', onNav);
   route();
 }
 init();

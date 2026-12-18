@@ -67,7 +67,10 @@ window.createSupabaseStore = function (cfg) {
     },
     async getRide(key, loggedIn) {
       const byId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
-      const r = ok(await sb.from('rides').select('*,organizer:profiles!rides_organizer_id_fkey(username)').eq(byId ? 'id' : 'slug', key).maybeSingle());
+      const sel = '*,organizer:profiles!rides_organizer_id_fkey(username)';
+      let r = ok(await sb.from('rides').select(sel).eq(byId ? 'id' : 'slug', key).maybeSingle());
+      // Enllaços d’abans del format curt (6-febrer-2027-…): es busquen per l’identificador antic
+      if (!r && !byId) r = ok(await sb.from('rides').select(sel).eq('slug_old', key).maybeSingle());
       if (!r) return null;
       const ride = mapRide(r);
       ride.participants = []; ride.comments = [];
