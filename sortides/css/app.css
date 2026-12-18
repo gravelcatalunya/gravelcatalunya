@@ -584,3 +584,18 @@ dialog:has(.perks-dlg){width:min(720px,calc(100vw - 24px))}
 .trk-sttl span{font-size:.84rem;color:var(--muted)}
 .trk-stages>.trk-grades{margin-top:-6px}
 @media (max-width:600px){ .trk-mlegend button{font-size:.7rem;padding:5px 10px} }
+
+/* Opció de col·laboració al formulari (administració) */
+.collab-opt .check{align-items:flex-start;padding:12px 14px;border:1px dashed var(--brand);border-radius:14px;background:var(--brand-soft)}
+.collab-opt .check input{margin-top:3px}
+.collab-opt .hint{font-weight:400}
+
+/* Navegació amb més apartats: sense salts de línia i més compacta en pantalles mitjanes */
+nav.main a{white-space:nowrap}
+@media (max-width:1240px) and (min-width:768px){ nav.main{gap:20px} nav.main a{letter-spacing:.06em;font-size:.7rem} }
+@media (max-width:1060px) and (min-width:768px){
+  /* Amb tants apartats no hi caben: el menú passa al botó, com al mòbil */
+  nav.main{display:none}
+  .menubtn{display:inline-flex}
+  .bar.open .menu{display:flex}
+}

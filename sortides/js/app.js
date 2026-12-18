@@ -135,13 +135,19 @@ function plainText(html) {
 }
 
 /* ---------------- Capçalera ---------------- */
+// A la fitxa d’una sortida, la secció marcada és la seva (Sortides o Col·laboracions)
+let navRide = 'inici';
+function markNav(k) {
+  navRide = k;
+  $$('#nav a, #menu a').forEach((a) => { if (a.getAttribute('href') === '#' + k) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+}
 function renderHeader() {
   const h = currentRoute();
-  const links = [['inici', 'Sortides']];
+  const links = [['inici', 'Sortides'], ['colaboracions', 'Col·laboracions']];
   if (active()) links.push(['proposa', 'Proposa una sortida']);
   if (isAdmin()) links.push(['administracio', 'Administració']);
   if (ME) links.push(['compte', 'El meu compte']);
-  const cur = h.startsWith('sortida-') ? 'inici' : h;
+  const cur = h.startsWith('sortida-') ? navRide : h;
   const html = links.map(([k, t]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${t}</a>`).join('');
   $('#nav').innerHTML = html; $('#menu').innerHTML = html;
   $('#bar').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
@@ -214,7 +220,7 @@ function rideCard(r, past = false) {
     </div></a>`;
 }
 let ridesEarly = null;
-async function home(my) {
+async function home(my, collab = false) {
   // Si la consulta falla, la portada es mostra igualment amb un avís al calendari
   let rides = [], loadErr = null;
   try {
@@ -224,6 +230,8 @@ async function home(my) {
     if (x && Date.now() - x.t < 30000) { if (x.e) throw x.e; rides = x.v; } else rides = await store.listRides();
   } catch (e) { loadErr = e; }
   if (my !== seq) return;
+  // Les col·laboracions van al seu apartat; la portada només mostra les sortides socials
+  rides = rides.filter((r) => !!r.collab === collab);
   const pass = (r) => (!filt.prov || r.province === filt.prov) && (filt.lev === '' || String(r.level) === filt.lev);
   const upAll = rides.filter(isUpcoming).sort((a, b) => ts(a) - ts(b));
   const up = upAll.filter(pass);
@@ -236,18 +244,23 @@ async function home(my) {
   });
   if (cur) groups += '</div>';
   const next = upAll.find((r) => !r.cancelled);
-  const cta = active() ? `<a class="btn" href="#proposa">Proposa una sortida</a>` : ME ? '' : `<button class="btn" id="heroLogin">Entra per apuntar-t’hi</button>`;
+  const cta = active() ? (collab ? '' : `<a class="btn" href="#proposa">Proposa una sortida</a>`) : ME ? '' : `<button class="btn" id="heroLogin">${collab ? 'Registra’t per veure els avantatges' : 'Entra per apuntar-t’hi'}</button>`;
+  const intro = collab
+    ? `<div><span class="pill">Amb entitats i marques col·laboradores</span>
+        <h1><span class="grad">Col·laboracions.</span></h1>
+        <p>Sortides i esdeveniments organitzats amb entitats i marques amigues. Les persones registrades hi tenen avantatges, com descomptes o condicions especials.</p></div>`
+    : `<div><span class="pill">Sortides socials 100% gratuïtes</span>
+        <h1>Properes <span class="grad">sortides.</span></h1>
+        <p>Tria una ruta, apunta-t’hi i coneix el territori pedalant en grup. <span class="nowrap">Per a tots els nivells.</span></p></div>`;
   $('#app').innerHTML = `<div class="wrap">
     <section class="intro">
-      <div><span class="pill">Sortides socials 100% gratuïtes</span>
-        <h1>Properes <span class="grad">sortides.</span></h1>
-        <p>Tria una ruta, apunta-t’hi i coneix el territori pedalant en grup. <span class="nowrap">Per a tots els nivells.</span></p></div>
+      ${intro}
       ${cta ? `<div class="ctas">${cta}</div>` : ''}
     </section>
     ${next ? `<a class="feature" href="#sortida-${esc(rideKey(next))}">
       <div class="pic"><img src="${esc(safeImg(next.image))}" alt="" width="800" height="400" fetchpriority="high" decoding="async"></div>
       <div class="body">
-        <span class="pill">Propera sortida</span>
+        <span class="pill">${collab ? 'Propera col·laboració' : 'Propera sortida'}</span>
         <h2>${esc(next.title)}</h2>
         <span class="date">${esc(rideWhen(next))}</span>
         <p class="excerpt">${esc(plainText(next.description))}</p>
@@ -261,8 +274,8 @@ async function home(my) {
           <select id="provF" class="prov-select" aria-label="Filtra per província"><option value="">Província</option>${PROV.map((p) => `<option ${filt.prov === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
           <select id="levF" aria-label="Filtra per dificultat"><option value="">Qualsevol nivell</option>${LEV.map((l, i) => `<option value="${i}" ${filt.lev === String(i) ? 'selected' : ''}>${l}</option>`).join('')}</select>
         </div></div>
-      ${loadErr ? `<div class="empty" style="margin-top:18px"><p style="margin:0 0 12px">No s’han pogut carregar les sortides. ${esc(errText(loadErr))}</p><button class="btn" id="retryHome">Torna-ho a provar</button></div>` : up.length ? groups : `<div class="empty" style="margin-top:18px">${upAll.length ? 'Cap sortida prevista coincideix amb aquests filtres.' : 'Encara no hi ha sortides previstes.'}${active() ? ' Per què no en proposes una?' : ''}</div>`}
-      ${past.length ? `<details class="past"><summary>Sortides recents (${past.length})</summary><div class="grid">${past.map((r) => rideCard(r, true)).join('')}</div></details>` : ''}
+      ${loadErr ? `<div class="empty" style="margin-top:18px"><p style="margin:0 0 12px">No s’han pogut carregar les sortides. ${esc(errText(loadErr))}</p><button class="btn" id="retryHome">Torna-ho a provar</button></div>` : up.length ? groups : `<div class="empty" style="margin-top:18px">${upAll.length ? 'Cap sortida prevista coincideix amb aquests filtres.' : collab ? 'Ara mateix no hi ha cap col·laboració prevista. Aviat n’hi haurà!' : 'Encara no hi ha sortides previstes.'}${active() && !collab ? ' Per què no en proposes una?' : ''}</div>`}
+      ${past.length ? `<details class="past"><summary>${collab ? 'Col·laboracions recents' : 'Sortides recents'} (${past.length})</summary><div class="grid">${past.map((r) => rideCard(r, true)).join('')}</div></details>` : ''}
     </section></div>`;
   $$('.chip').forEach((b) => b.addEventListener('click', () => { filt.prov = b.dataset.prov; route(true, true); }));
   $('#levF').addEventListener('change', (e) => { filt.lev = e.target.value; route(true, true); });
@@ -277,6 +290,7 @@ async function detail(id, my) {
   if (my !== seq) return;
   if (!r) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix o s’ha esborrat. <a href="#inici">Torna al calendari</a></div></div>`; return; }
   prettify(r, my);
+  markNav(r.collab ? 'colaboracions' : 'inici');
   document.title = `${r.title} | Sortides Gravel Catalunya`;
   const u = active(); const joined = !!u && r.participants.some((p) => p.id === u.id);
   const open = isFuture(r); const track = safeUrl(r.track);
@@ -308,7 +322,7 @@ async function detail(id, my) {
         <p>Encara no s’ha carregat el fitxer GPX d’aquesta sortida, per això no es mostren el mapa ni l’altimetria.</p>
         <p>${r.trackSoon || !track ? 'L’organització publicarà el track properament.' : `Mentrestant, pots consultar-lo a la web: <a href="${esc(track)}" target="_blank" rel="noopener">obre el track</a>.`}</p></div></div>`;
   $('#app').innerHTML = `<div class="wrap">
-    <a class="back" href="#inici">← Totes les sortides</a>
+    <a class="back" href="${r.collab ? '#colaboracions' : '#inici'}">← ${r.collab ? 'Totes les col·laboracions' : 'Totes les sortides'}</a>
     <div class="dgrid">
       <section class="dcover${r.cancelled ? ' is-cancelled' : ''}">
         ${r.cancelled ? `<div class="cancelbar" role="status"><b>Sortida anul·lada</b>${r.cancelReason ? `<span>${esc(r.cancelReason)}</span>` : ''}</div>` : ''}
@@ -316,7 +330,7 @@ async function detail(id, my) {
         <div class="dark">
           <span class="when">${esc(rideWhen(r, open))}</span>
           <h1>${esc(r.title)}</h1><p class="meta">${meta}</p>
-          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span>${r.endDate ? `<span class="tag">${nDays(r)} dies</span>` : ''}<span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}${r.hasPerks && !r.cancelled ? '<span class="tag perk">Avantatges per a la comunitat</span>' : ''}</div>
+          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span>${r.endDate ? `<span class="tag">${nDays(r)} dies</span>` : ''}${r.collab ? '<span class="tag">Col·laboració</span>' : ''}<span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}${r.hasPerks && !r.cancelled ? '<span class="tag perk">Avantatges per a la comunitat</span>' : ''}</div>
         </div>
       </section>
       <aside class="dside">
@@ -569,6 +583,7 @@ async function form(id, my) {
           ${users ? `<select id="fOrg">${users.filter((x) => !x.blocked || x.id === v.organizerId).map((x) => `<option value="${esc(x.id)}" ${x.id === v.organizerId ? 'selected' : ''}>${esc(x.username)} (${esc(x.name)})</option>`).join('')}</select><span class="hint">Com a administració, el pots canviar.</span>`
             : `<input type="text" id="fOrg" value="${esc(orgName(v))}" readonly>`}</div>
       </div>
+      ${isAdmin() ? `<div class="field collab-opt"><label class="check"><input type="checkbox" id="fCollab" ${v.collab ? 'checked' : ''}><span><b>Col·laboració</b> · només administració<br><span class="hint">La sortida surt a l’apartat «Col·laboracions» i no a la portada de sortides socials. Els avantatges es configuren des de la fitxa.</span></span></label></div>` : ''}
       <div class="field multiday" data-f="endDate">
         <label class="check"><input type="checkbox" id="fMulti" ${v.endDate ? 'checked' : ''}>Dura més d’un dia (sortida de cap de setmana, bikepacking…)</label>
         <div id="fEndWrap" ${v.endDate ? '' : 'hidden'} style="margin-top:10px"><label for="fEnd">Últim dia</label><input type="date" id="fEnd" value="${esc(v.endDate || '')}"><span class="hint">La data i l’hora de dalt són les de la sortida del primer dia. Fins a 15 dies.</span></div>
@@ -688,6 +703,7 @@ async function form(id, my) {
   $('#rf').addEventListener('submit', (e) => {
     e.preventDefault();
     const d = {
+      ...(isAdmin() ? { collab: $('#fCollab').checked } : {}),
       date: $('#fDate').value, endDate: $('#fMulti').checked ? $('#fEnd').value : null, title: $('#fTitle').value.trim(), description: cleanRich(ed.innerHTML),
       track: $('#fTrack').value.trim(), trackSoon: $('#fSoon').checked, start: $('#fStart').value.trim(), province: $('#fProv').value,
       level: Number(document.querySelector('input[name=lev]:checked')?.value ?? -1),
@@ -784,7 +800,7 @@ async function admin(my) {
     </tbody></table></div>
     <h2 class="section-title">Sortides</h2>
     <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th></th></tr></thead><tbody>
-      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td>
+      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}${r.collab ? ' <span class="st">Col·laboració</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td>
         <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="5">Encara no hi ha sortides.</td></tr>'}
     </tbody></table></div></div>`;
   let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
@@ -1363,6 +1379,7 @@ async function route(keepScroll = false, quiet = false) {
     if ((m = h.match(/^sortida-([a-z0-9-]{1,100})$/i))) await detail(m[1].toLowerCase(), my);
     else if (h === 'proposa') await form(null, my);
     else if ((m = h.match(/^edita-([a-z0-9-]{1,100})$/i))) await form(m[1].toLowerCase(), my);
+    else if (h === 'colaboracions') await home(my, true);
     else if (h === 'administracio') await admin(my);
     else if (h === 'compte') await account(my);
     else if ((m = h.match(/^perfil-([a-z0-9_.]{3,20})$/i))) await profile(m[1].toLowerCase(), my);

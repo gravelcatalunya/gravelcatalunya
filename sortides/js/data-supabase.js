@@ -21,7 +21,7 @@ window.createSupabaseStore = function (cfg) {
     track: r.track_url || '', trackSoon: !!r.track_soon, thumb: r.track_thumb || '', start: r.start_place || '', province: r.province,
     level: r.difficulty, count: r.signups_count || 0, cancelled: !!r.cancelled, cancelReason: r.cancel_reason || '',
     km: r.distance_km != null ? Number(r.distance_km) : null, up: r.elevation_gain ?? null,
-    gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks, endDate: r.end_day || null,
+    gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks, endDate: r.end_day || null, collab: !!r.is_collab,
     gpxUrl: r.gpx_path ? sb.storage.from(GPX).getPublicUrl(r.gpx_path, { download: `${r.slug || 'sortida'}.gpx` }).data.publicUrl : '',
     // Primer track (els km i el desnivell propis van dins de track_points; distance_km és el total de tots els tracks)
     trackData: r.track_points ? { ...r.track_points, km: Number(r.track_points.km ?? r.distance_km) || 0, up: Number(r.track_points.up ?? r.elevation_gain) || 0 } : null,
@@ -70,7 +70,7 @@ window.createSupabaseStore = function (cfg) {
     async listRides() {
       const since = new Date(Date.now() - PAST_DAYS * 864e5).toISOString();
       const rows = ok(await sb.from('rides')
-        .select('id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,organizer:profiles!rides_organizer_id_fkey(username)')
+        .select('id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,organizer:profiles!rides_organizer_id_fkey(username)')
         .gte('date', since).order('date', { ascending: true }));
       return rows.map(mapRide);
     },
@@ -125,6 +125,7 @@ window.createSupabaseStore = function (cfg) {
         track_points: d.trackData ? { pts: d.trackData.pts, loop: !!d.trackData.loop, down: d.trackData.down || 0, km: d.trackData.km, up: d.trackData.up || 0 } : null,
         gpx_path: d.trackData ? d.gpxPath || null : null,
         track_title: d.trackData && d.trackTitle ? d.trackTitle : null,
+        ...(typeof d.collab === 'boolean' ? { is_collab: d.collab } : {}),   // només l’administració (la base de dades ho comprova)
         extra_tracks: d.trackData ? (d.extraTracks || []).map((x) => ({ title: x.title, pts: x.pts, loop: !!x.loop, down: x.down || 0, km: x.km, up: x.up || 0, gpx_path: x.gpxPath || null })) : [],
         // Total de tots els tracks (és el que surt a les targetes i a les estadístiques)
         distance_km: d.trackData ? Math.round([d.trackData, ...(d.extraTracks || [])].reduce((n, x) => n + (Number(x.km) || 0), 0) * 10) / 10 : null,

@@ -1,7 +1,7 @@
 // Capa de dades de demostració: imita Supabase però desa al navegador.
 // Serveix per provar l’app sense configurar res.
 window.createDemoStore = function () {
-  const KEY = 'gc-sortides-demo-v12';
+  const KEY = 'gc-sortides-demo-v13';
   const uid = () => Math.random().toString(36).slice(2, 10);
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (days, h, m) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -72,7 +72,8 @@ window.createDemoStore = function () {
       r({ date: iso(31, 8, 0), title: 'Pirinexus en tres etapes', description: 'Bikepacking per la Pirinexus amb nit a Prats de Molló. Cal portar alforges i sac de dormir. Ritme alt i molt desnivell: només amb experiència en rutes llargues.', image: scene('#C9D9EC', '#F1F5FA', '#7593AE', '#58758F', '#3D566C', '#FFFFFF'), organizerId: 'u1', track: '', trackSoon: true, start: 'Estació de Girona', province: 'Fora de Catalunya', level: 4 }),
       r({ date: iso(-9, 9, 0), title: 'Delta de l’Ebre en pla', description: 'Sortida de descoberta per les pistes dels arrossars i les llacunes.', image: scene('#F2D6A8', '#FBEEDC', '#B9A36A', '#8E8B54', '#6A7440', '#FFF6DE'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(40.72, 0.72, 6, 2, 4, 6), start: 'Deltebre', province: 'Tarragona', level: 0, participants: ['u3', 'u2'], comments: [{ id: 'c1', userId: 'u2', text: 'Quin vent de cara a la tornada! Bona sortida igualment.', at: iso(-8, 18, 0) }] }),
     ];
-    rides[0].perks = { title: 'Avantatges per a la comunitat', partner: 'Taller de bicis d’exemple', note: 'Codi vàlid fins a final de mes a la botiga en línia. Un sol ús per persona.',
+    rides[2].collab = true;
+    rides[2].perks = { title: 'Avantatges per a la comunitat', partner: 'Taller de bicis d’exemple', note: 'Codi vàlid fins a final de mes a la botiga en línia. Un sol ús per persona.',
       items: [{ kind: 'code', label: 'Codi de descompte (10 %)', value: 'GRAVELCAT10' }, { kind: 'link', label: 'Botiga en línia', value: 'https://www.gravelcatalunya.com/' }, { kind: 'text', label: 'Avituallament', value: 'Cafè gratuït al punt de sortida per a la gent apuntada.' }] };
     const pir = rides.find((x) => x.title.startsWith('Pirinexus'));
     if (pir) {
@@ -109,7 +110,7 @@ window.createDemoStore = function () {
     trackData: r.trackData || null, trackTitle: r.trackTitle || '', extraTracks: (r.extraTracks || []).map((x) => ({ ...x, gpxUrl: '' })),
     km: r.trackData ? Math.round([r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.km || 0), 0) * 10) / 10 : null,
     up: r.trackData ? [r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.up || 0), 0) : null,
-    hasPerks: !!r.perks,
+    hasPerks: !!r.perks, collab: !!r.collab,
   });
 
   return {
@@ -202,6 +203,7 @@ window.createDemoStore = function () {
         const r = S.rides.find((x) => x.id === id);
         if (!isAdmin() && r.organizerId !== u.id) deny('No pots editar aquesta sortida.');
         if (!isAdmin()) fields.organizerId = r.organizerId;
+        fields.collab = isAdmin() && typeof d.collab === 'boolean' ? d.collab : !!r.collab;
         const prev = { ...r }; Object.assign(r, fields);
         if (slugText(prev.date, prev.endDate) !== slugText(r.date, r.endDate)) {   // han canviat els dies: identificador nou
           r.aliases = [...(prev.aliases || []), prev.slug];
@@ -212,6 +214,7 @@ window.createDemoStore = function () {
         return wait(r.slug);
       }
       if (!isAdmin()) fields.organizerId = u.id;
+      fields.collab = isAdmin() && !!d.collab;
       const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] };
       S.rides.push(r);
       try { save(); } catch (e) { S.rides.pop(); throw e; }
