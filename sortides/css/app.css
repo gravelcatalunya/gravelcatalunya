@@ -554,3 +554,33 @@ dialog:has(.perks-dlg){width:min(720px,calc(100vw - 24px))}
   .perk-row [data-del]{grid-column:2;grid-row:1}
   .perk-row input{grid-column:1 / -1}
 }
+
+/* Sortides de diversos dies */
+.dchip.multi b{font-size:1.05rem;letter-spacing:-.01em;white-space:nowrap}
+.field.multiday #fEndWrap label{display:block;font-weight:700;margin-bottom:6px}
+.field.multiday input[type=date]{border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:10px 12px;width:100%;max-width:280px;min-height:44px;display:block;-webkit-appearance:none;appearance:none;text-align:left;line-height:1.4;margin-bottom:6px}
+.field.multiday input[type=date]::-webkit-date-and-time-value{text-align:left}
+.field.multiday .hint{display:block}
+
+/* Diversos tracks per sortida */
+.trk-num{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:28px;height:28px;border-radius:50%;color:#fff;font:900 .78rem/1 var(--display);box-shadow:0 0 0 2px var(--surface)}
+.xhead{display:flex;align-items:center;gap:10px;margin-bottom:10px;min-width:0}
+.xhead input[type=text]{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface-2);border-radius:12px;padding:10px 12px;min-height:44px;color:var(--ink);font:inherit}
+.xhead input[type=text]:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px var(--brand-soft)}
+#moreBox{margin-top:14px}
+.xrow{border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px;background:var(--surface)}
+.xrow .drop{margin:0}
+.trk-mlegend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.trk-mlegend button{display:inline-flex;align-items:center;gap:7px;max-width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:700 .78rem/1.2 inherit;cursor:pointer;text-align:left}
+.trk-mlegend button i{width:12px;height:12px;border-radius:50%;flex:0 0 auto}
+.trk-mlegend button.off{opacity:.5}
+.trk-mlegend button:hover{border-color:var(--brand)}
+.trk-map.multi .trk-draw .trk-line{transition:opacity .2s}
+.trk-stages{display:grid;gap:18px;margin-top:18px}
+.trk-stage{border-top:1px solid var(--line);padding-top:16px}
+.trk-stage header{display:flex;align-items:center;gap:12px;margin-bottom:10px;min-width:0}
+.trk-sttl{flex:1;min-width:0}
+.trk-sttl h3{margin:0;font-size:1rem;line-height:1.25;overflow-wrap:anywhere}
+.trk-sttl span{font-size:.84rem;color:var(--muted)}
+.trk-stages>.trk-grades{margin-top:-6px}
+@media (max-width:600px){ .trk-mlegend button{font-size:.7rem;padding:5px 10px} }

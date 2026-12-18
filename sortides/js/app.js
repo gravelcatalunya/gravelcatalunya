@@ -19,7 +19,11 @@ const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const startToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const ts = (r) => new Date(r.date).getTime();
-const isUpcoming = (r) => ts(r) >= startToday();
+// Sortides de diversos dies: endDate és l’últim dia (AAAA-MM-DD). Una sortida en curs encara surt com a prevista.
+const endDay = (r) => { if (!r.endDate) return null; const [y, m, d] = r.endDate.split('-').map(Number); return new Date(y, m - 1, d); };
+const endTs = (r) => (r.endDate ? endDay(r).getTime() + 864e5 - 1 : ts(r));
+const nDays = (r) => { if (!r.endDate) return 1; const s0 = new Date(r.date); s0.setHours(0, 0, 0, 0); return Math.round((endDay(r) - s0) / 864e5) + 1; };
+const isUpcoming = (r) => endTs(r) >= startToday();
 const isFuture = (r) => ts(r) > Date.now();
 const safeImg = (s) => (typeof s === 'string' && /^(https:\/\/|data:image\/)/.test(s) ? s : '');
 const safeUrl = (s) => (typeof s === 'string' && /^https:\/\//i.test(s) ? s : '');
@@ -170,14 +174,40 @@ function whenLine(s) {
   const n = Math.round((d0.getTime() - startToday()) / 864e5);
   return n >= 0 && n < 7 ? `${relDay(s)} • ${d.getDate()} ${deMonth(d.getMonth())}, a les ${hour(d)}` : longDate(s);
 }
+/* Dates de les sortides de diversos dies */
+function rangeLong(r) {   // «Del dissabte 28 al dilluns 30 de maig» / «Del dissabte 30 de maig al dilluns 1 de juny»
+  const a = new Date(r.date), b = endDay(r), sameM = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
+  const yb = b.getFullYear() !== new Date().getFullYear() || a.getFullYear() !== b.getFullYear() ? ` de ${b.getFullYear()}` : '';
+  const ya = !sameM && a.getFullYear() !== b.getFullYear() ? ` de ${a.getFullYear()}` : '';
+  return `Del ${WDL[a.getDay()]} ${a.getDate()}${sameM ? '' : ' ' + deMonth(a.getMonth()) + ya} al ${WDL[b.getDay()]} ${b.getDate()} ${deMonth(b.getMonth())}${yb}`;
+}
+function rideWhen(r, open = true) {
+  if (!r.endDate) return open ? whenLine(r.date) : longDate(r.date);
+  const a = new Date(r.date);
+  return `${rangeLong(r)} • sortida a les ${hour(a)}`;
+}
+function chipHTML(r) {
+  const a = new Date(r.date);
+  if (!r.endDate) return `<b>${a.getDate()}</b><span>${MSHORT[a.getMonth()]}</span>`;
+  const b = endDay(r);
+  return a.getMonth() === b.getMonth()
+    ? `<b>${a.getDate()}–${b.getDate()}</b><span>${MSHORT[a.getMonth()]}</span>`
+    : `<b>${a.getDate()}–${b.getDate()}</b><span>${MSHORT[a.getMonth()]}–${MSHORT[b.getMonth()]}</span>`;
+}
+function cardWhen(r) {
+  const a = new Date(r.date);
+  if (!r.endDate) return `${WDL[a.getDay()]} ${a.getDate()} ${deMonth(a.getMonth())} • ${hour(a)}`;
+  const b = endDay(r), sameM = a.getMonth() === b.getMonth();
+  return `${WDL[a.getDay()]} ${a.getDate()}${sameM ? '' : ' ' + deMonth(a.getMonth())} – ${WDL[b.getDay()]} ${b.getDate()} ${deMonth(b.getMonth())} • ${nDays(r)} dies`;
+}
 function rideCard(r, past = false) {
   const d = new Date(r.date);
   const meta = [esc(r.start || r.province), ...statsLine(r)].join(' • ');
   return `<a class="rcard${past ? ' past' : ''}${r.cancelled ? ' cancelled' : ''}" href="#sortida-${esc(rideKey(r))}">
     <div class="pic"><img loading="lazy" decoding="async" width="800" height="400" src="${esc(safeImg(r.image))}" alt="">
-      <span class="dchip"><b>${d.getDate()}</b><span>${MSHORT[d.getMonth()]}</span></span>${r.cancelled ? '<span class="xbadge">Anul·lada</span>' : r.hasPerks ? '<span class="pbadge">Avantatges</span>' : ''}</div>
+      <span class="dchip${r.endDate ? ' multi' : ''}">${chipHTML(r)}</span>${r.cancelled ? '<span class="xbadge">Anul·lada</span>' : r.hasPerks ? '<span class="pbadge">Avantatges</span>' : ''}</div>
     <div class="body">
-      <span class="when">${WDL[d.getDay()]} ${d.getDate()} ${deMonth(d.getMonth())} • ${hour(d)}</span>
+      <span class="when">${esc(cardWhen(r))}</span>
       <h3>${esc(r.title)}</h3>
       <p class="meta">${meta}</p>
       <div class="foot"><span>${blaze(r.level)}</span>${thumbOf(r)}</div>
@@ -219,7 +249,7 @@ async function home(my) {
       <div class="body">
         <span class="pill">Propera sortida</span>
         <h2>${esc(next.title)}</h2>
-        <span class="date">${esc(whenLine(next.date))}</span>
+        <span class="date">${esc(rideWhen(next))}</span>
         <p class="excerpt">${esc(plainText(next.description))}</p>
         <div class="foot"><span>${blaze(next.level)}</span>${statsLine(next).length ? `<span>${statsLine(next).join(' • ')}</span>` : ''}<span class="btn">Veure la sortida</span></div>
       </div></a>` : ''}
@@ -284,9 +314,9 @@ async function detail(id, my) {
         ${r.cancelled ? `<div class="cancelbar" role="status"><b>Sortida anul·lada</b>${r.cancelReason ? `<span>${esc(r.cancelReason)}</span>` : ''}</div>` : ''}
         <img src="${esc(safeImg(r.image))}" alt="" width="800" height="400">
         <div class="dark">
-          <span class="when">${esc(open ? whenLine(r.date) : longDate(r.date))}</span>
+          <span class="when">${esc(rideWhen(r, open))}</span>
           <h1>${esc(r.title)}</h1><p class="meta">${meta}</p>
-          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span><span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}${r.hasPerks && !r.cancelled ? '<span class="tag perk">Avantatges per a la comunitat</span>' : ''}</div>
+          <div class="tags"><span class="tag">${blaze(r.level)}</span><span class="tag">${esc(r.province)}</span>${r.endDate ? `<span class="tag">${nDays(r)} dies</span>` : ''}<span class="tag">Organitza ${esc(orgName(r))}</span>${r.trackSoon ? '<span class="tag soon">Track properament</span>' : ''}${r.hasPerks && !r.cancelled ? '<span class="tag perk">Avantatges per a la comunitat</span>' : ''}</div>
         </div>
       </section>
       <aside class="dside">
@@ -298,7 +328,7 @@ async function detail(id, my) {
         <div class="card"><h2>Comparteix i descarrega</h2><div class="acts-grid">
           <button class="btn block" id="shareRide">Comparteix la sortida</button>
           ${open && !r.cancelled ? '<button class="btn ghost block" id="icsRide">Afegeix al calendari</button>' : ''}
-          ${r.trackData ? '<button class="btn ghost block" id="gpxRide">Descarrega el GPX</button>' : ''}
+          ${r.trackData ? `<button class="btn ghost block" id="gpxRide">${r.extraTracks?.length ? `Descarrega els GPX (${r.extraTracks.length + 1})` : 'Descarrega el GPX'}</button>` : ''}
         </div></div>
         <div class="card"><h2>Informació</h2><dl class="info">
           <div><dt>Organitza</dt><dd>${esc(orgName(r))}</dd></div>
@@ -315,7 +345,9 @@ async function detail(id, my) {
         <div class="card"><h2>Comentaris</h2>${comments}</div>
       </div>
     </div></div>`;
-  if (r.trackData) GCTrack.render($('#trk'), r.trackData, { realMap: !!CFG.REAL_MAP, tileUrl: CFG.TILE_URL });
+  const tracks = allTracks(r);
+  if (tracks.length > 1) GCTrack.renderMulti($('#trk'), tracks, { realMap: !!CFG.REAL_MAP, tileUrl: CFG.TILE_URL, onDownload: (i) => downloadTrack(r, tracks[i], i) });
+  else if (r.trackData) GCTrack.render($('#trk'), r.trackData, { realMap: !!CFG.REAL_MAP, tileUrl: CFG.TILE_URL });
 
   $('#needLogin')?.addEventListener('click', () => openLogin());
   $('#needLogin2')?.addEventListener('click', () => openLogin());
@@ -390,7 +422,7 @@ function openCancel(r) {
 async function deleteRide(r) {
   if (!await confirmDlg(`Vols esborrar «${r.title}»? També s’esborraran les inscripcions i els comentaris. No es pot desfer.`, 'Esborra la sortida')) return;
   try {
-    await store.deleteRide(r.id, r.imagePath, r.gpxPath); toast('Sortida esborrada.');
+    await store.deleteRide(r.id, r.imagePath, r.gpxPath, (r.extraTracks || []).map((x) => x.gpxPath).filter(Boolean)); toast('Sortida esborrada.');
     if (location.hash === '#administracio') route(true); else location.hash = '#inici';
   } catch (err) { toast(errText(err)); }
 }
@@ -402,7 +434,19 @@ function downloadText(text, type, name) {
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
 }
+// Tots els tracks de la sortida, amb títol (el primer és el de sempre)
+function allTracks(r) {
+  if (!r.trackData) return [];
+  return [{ ...r.trackData, title: r.trackTitle || 'Track 1', gpxUrl: r.gpxUrl },
+    ...(r.extraTracks || []).map((x, i) => ({ ...x, title: x.title || `Track ${i + 2}` }))];
+}
+function downloadTrack(r, t, i) {
+  if (t.gpxUrl && safeUrl(t.gpxUrl)) { const a = document.createElement('a'); a.href = t.gpxUrl; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return; }
+  downloadText(GCTrack.toGpx(t.pts, `${r.title} · ${t.title}`), 'application/gpx+xml', `${rideKey(r)}-${i + 1}.gpx`);
+}
 function downloadGpx(r) {
+  // Amb diversos tracks, el botó porta a la llista, on cada un té el seu botó de descàrrega
+  if (r.extraTracks?.length) { $('.trk-stages')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (r.gpxUrl && safeUrl(r.gpxUrl)) { const a = document.createElement('a'); a.href = r.gpxUrl; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return; }
   // Sortides sense el fitxer original: es genera a partir del recorregut desat
   downloadText(GCTrack.toGpx(r.trackData.pts, r.title), 'application/gpx+xml', `${rideKey(r)}.gpx`);
@@ -444,10 +488,11 @@ function icsFor(r) {
   const e = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, (m) => '\\' + m);
   const fold = (line) => { const out = []; let l = line; while (l.length > 73) { out.push(l.slice(0, 73)); l = ' ' + l.slice(73); } out.push(l); return out.join('\r\n'); };
   const start = new Date(r.date), hours = r.km ? Math.min(10, Math.max(2, Math.round(r.km / 15) + 1)) : 4;
-  const end = new Date(start.getTime() + hours * 36e5), url = appUrl(r);
+  // Diversos dies: fins a les 20:00 de l’últim dia
+  const end = r.endDate ? new Date(endDay(r).getTime() + 20 * 36e5) : new Date(start.getTime() + hours * 36e5), url = appUrl(r);
   const desc = `${plainText(r.description).slice(0, 500)}\n\nOrganitza: ${orgName(r)}. Dificultat: ${LEV[r.level]}.\n${url}`;
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Gravel Catalunya//Sortides//CA', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    'BEGIN:VEVENT', `UID:${rideKey(r)}@gravelcatalunya.com`, `DTSTAMP:${t(new Date())}`, `DTSTART:${t(start)}`, `DTEND:${t(end)}`,
+    'BEGIN:VEVENT', `UID:${r.id}@gravelcatalunya.com`, `DTSTAMP:${t(new Date())}`, `DTSTART:${t(start)}`, `DTEND:${t(end)}`,
     `SUMMARY:${e(r.title)}`, `LOCATION:${e(r.start || r.province)}`, `DESCRIPTION:${e(desc)}`, `URL:${url}`,
     'BEGIN:VALARM', 'TRIGGER:-PT12H', 'ACTION:DISPLAY', `DESCRIPTION:${e(r.title)}`, 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
@@ -458,7 +503,7 @@ async function shareUrl(r) {
 }
 async function openShare(r) {
   const url = await shareUrl(r);
-  const text = `${r.cancelled ? 'ANUL·LADA: ' : ''}${r.title} · ${whenLine(r.date)}`;
+  const text = `${r.cancelled ? 'ANUL·LADA: ' : ''}${r.title} · ${rideWhen(r)}`;
   dlg.onclose = null;
   dlg.innerHTML = `<div class="dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button>
     <h2>Comparteix</h2><p>${esc(r.title)}</p>
@@ -508,6 +553,10 @@ async function form(id, my) {
   if (r && !canEdit(r)) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només l’organitzador/a o l’administració poden editar aquesta sortida.</div></div>`; return; }
   const v = r || { date: '', title: '', description: '', image: '', imagePath: '', organizerId: u.id, organizerName: u.username, track: '', trackSoon: false, trackData: null, start: '', province: '', level: -1 };
   let newBlob = null, trackData = v.trackData || null;
+  // Tracks addicionals (etapes, variants…): fins a 15 en total
+  const MAX_TRACKS = 15;
+  let extras = (v.extraTracks || []).map((x) => ({ title: x.title || '', data: x, gpxPath: x.gpxPath || null, orig: true }));
+  const multiOn = extras.length > 0 || !!v.trackTitle;
   const dateVal = v.date ? toLocalInput(new Date(v.date)) : '';
   $('#app').innerHTML = `<div class="wrap">
     <a class="back" href="${r ? '#sortida-' + esc(rideKey(r)) : '#inici'}">← ${r ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
@@ -520,6 +569,10 @@ async function form(id, my) {
           ${users ? `<select id="fOrg">${users.filter((x) => !x.blocked || x.id === v.organizerId).map((x) => `<option value="${esc(x.id)}" ${x.id === v.organizerId ? 'selected' : ''}>${esc(x.username)} (${esc(x.name)})</option>`).join('')}</select><span class="hint">Com a administració, el pots canviar.</span>`
             : `<input type="text" id="fOrg" value="${esc(orgName(v))}" readonly>`}</div>
       </div>
+      <div class="field multiday" data-f="endDate">
+        <label class="check"><input type="checkbox" id="fMulti" ${v.endDate ? 'checked' : ''}>Dura més d’un dia (sortida de cap de setmana, bikepacking…)</label>
+        <div id="fEndWrap" ${v.endDate ? '' : 'hidden'} style="margin-top:10px"><label for="fEnd">Últim dia</label><input type="date" id="fEnd" value="${esc(v.endDate || '')}"><span class="hint">La data i l’hora de dalt són les de la sortida del primer dia. Fins a 15 dies.</span></div>
+        <span class="err" hidden></span></div>
       <div class="field" data-f="title"><label for="fTitle">Títol</label><input type="text" id="fTitle" maxlength="90" value="${esc(v.title)}" placeholder="Ex.: Gravel Osona i el Ter"><span class="err" hidden></span></div>
       <div class="field" data-f="description"><span class="lab" id="fDescL">Descripció</span>
         <div class="rte"><div class="rte-bar" role="toolbar" aria-label="Format del text">
@@ -537,7 +590,13 @@ async function form(id, my) {
         <div class="field"><label for="fStart">Punt de sortida <span class="opt">(opcional)</span></label><input type="text" id="fStart" maxlength="160" value="${esc(v.start)}" placeholder="Ex.: Plaça Major, Vic"><span class="hint">Escriu-lo com el buscaries a Google Maps. <a id="fMap" target="_blank" rel="noopener" ${v.start ? `href="${esc(mapsLink(v.start))}"` : 'hidden'}>Comprova’l</a></span></div>
       </div>
       <div class="field" data-f="gpx"><label for="fGpx">Fitxer GPX del track <span class="opt">(opcional, recomanat)</span></label>
-        <div class="drop" id="gpxBox"></div><span class="err" hidden></span></div>
+        <div class="xhead" id="t0Ttl" ${multiOn ? '' : 'hidden'}><span class="trk-num" style="background:${GCTrack.colorOf(0)}">1</span><input type="text" id="fT0" maxlength="60" value="${esc(v.trackTitle || '')}" placeholder="Títol del track 1 (p. ex. Etapa 1: Girona – Olot)" aria-label="Títol del track 1"></div>
+        <div class="drop" id="gpxBox"></div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="fMore" ${multiOn ? 'checked' : ''}>Té més d’un track (etapes d’un bikepacking, variants…)</label>
+        <div id="moreBox" ${multiOn ? '' : 'hidden'}><div id="xRows"></div>
+          <button type="button" class="btn ghost small" id="xAdd">+ Afegeix un altre track</button>
+          <p class="hint" style="margin-top:8px">Fins a ${MAX_TRACKS} tracks. El títol de cada un surt a la llegenda del mapa i sobre el seu perfil.</p></div>
+        <span class="err" hidden></span></div>
       <div class="field" data-f="province"><label for="fProv">Província</label><select id="fProv"><option value="">Tria’n una</option>${PROV.map((p) => `<option ${p === v.province ? 'selected' : ''}>${p}</option>`).join('')}</select><span class="err" hidden></span></div>
       <fieldset class="field" data-f="level"><legend>Dificultat</legend>
         <div class="levels">${LEV.map((l, i) => `<label><input type="radio" name="lev" value="${i}" ${i === v.level ? 'checked' : ''}>${blaze(i, false)}${l}</label>`).join('')}</div><span class="err" hidden></span></fieldset>
@@ -564,6 +623,10 @@ async function form(id, my) {
   ed.addEventListener('blur', () => { if (!plainText(ed.innerHTML)) ed.innerHTML = ''; });
   ['keyup', 'mouseup', 'input'].forEach((ev) => ed.addEventListener(ev, syncBar));
   document.addEventListener('selectionchange', syncBar);
+  const endMin = () => { const v0 = $('#fDate').value; if (!v0) return; const a = new Date(v0); a.setDate(a.getDate() + 1); const b = new Date(v0); b.setDate(b.getDate() + 14);
+    const f = (x) => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; $('#fEnd').min = f(a); $('#fEnd').max = f(b); };
+  endMin(); $('#fDate').addEventListener('change', endMin);
+  $('#fMulti').addEventListener('change', (e) => { $('#fEndWrap').hidden = !e.target.checked; if (e.target.checked) $('#fEnd').focus(); else setErr('endDate', ''); });
   $('#fSoon').addEventListener('change', (e) => { const t = $('#fTrack'); t.disabled = e.target.checked; if (e.target.checked) setErr('track', ''); else t.focus(); });
   const drawGpx = () => {
     $('#gpxBox').innerHTML = trackData
@@ -581,6 +644,38 @@ async function form(id, my) {
   };
   drawGpx();
 
+  const readX = () => { $$('#xRows [data-xt]').forEach((inp) => { const x = extras[Number(inp.dataset.xt)]; if (x) x.title = inp.value; }); };
+  const readGpx = async (f) => {
+    if (f.size > 15 * 1024 * 1024) throw new Error('El fitxer GPX és massa gran (màxim 15 MB).');
+    if (!/\.gpx$/i.test(f.name) && !/gpx|xml/i.test(f.type)) throw new Error('Tria un fitxer GPX (acabat en .gpx).');
+    return GCTrack.parseGpx(await f.text());
+  };
+  const drawX = () => {
+    $('#xRows').innerHTML = extras.map((x, i) => {
+      const n = i + 2;
+      return `<div class="xrow">
+        <div class="xhead"><span class="trk-num" style="background:${GCTrack.colorOf(i + 1)}">${n}</span><input type="text" data-xt="${i}" maxlength="60" value="${esc(x.title)}" placeholder="Títol del track ${n} (p. ex. Etapa ${n})" aria-label="Títol del track ${n}">
+          <button type="button" class="linkbtn" data-xdel="${i}">Treu</button></div>
+        <div class="drop">${x.data
+          ? `${GCTrack.miniSvg(x.data)}<div class="info"><b>${esc(GCTrack.summary(x.data))}</b><br><label class="textlink" for="xf${i}">Canvia el GPX</label><input type="file" id="xf${i}" data-xf="${i}" class="sr"></div>`
+          : `<div class="pick"><input type="file" id="xf${i}" data-xf="${i}" class="sr"><label for="xf${i}" class="btn ghost small">Tria el fitxer GPX</label></div>`}</div></div>`;
+    }).join('');
+    $('#xAdd').hidden = extras.length >= MAX_TRACKS - 1;
+    $$('#xRows [data-xdel]').forEach((b) => b.addEventListener('click', () => { readX(); extras.splice(Number(b.dataset.xdel), 1); drawX(); }));
+    $$('#xRows [data-xf]').forEach((inp) => inp.addEventListener('change', async (e) => {
+      const f = e.target.files[0]; if (!f) return; readX();
+      try { const x = extras[Number(inp.dataset.xf)]; x.data = await readGpx(f); x.gpxPath = null; x.orig = false; setErr('gpx', ''); drawX(); }
+      catch (err) { setErr('gpx', err.message && /GPX|track|fitxer/i.test(err.message) ? err.message : 'No s’ha pogut llegir el GPX.'); }
+    }));
+  };
+  drawX();
+  $('#xAdd').addEventListener('click', () => { readX(); extras.push({ title: '', data: null, gpxPath: null, orig: false }); drawX(); $$('#xRows [data-xt]').pop()?.focus(); });
+  $('#fMore').addEventListener('change', (e) => {
+    $('#moreBox').hidden = !e.target.checked; $('#t0Ttl').hidden = !e.target.checked;
+    if (e.target.checked && !extras.length) { extras.push({ title: '', data: null, gpxPath: null, orig: false }); drawX(); }
+    if (!e.target.checked) setErr('gpx', '');
+  });
+
   $('#fStart').addEventListener('input', (e) => { const a = $('#fMap'); const q = e.target.value.trim(); a.hidden = !q; if (q) a.href = mapsLink(q); });
   $('#fImg').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -593,7 +688,7 @@ async function form(id, my) {
   $('#rf').addEventListener('submit', (e) => {
     e.preventDefault();
     const d = {
-      date: $('#fDate').value, title: $('#fTitle').value.trim(), description: cleanRich(ed.innerHTML),
+      date: $('#fDate').value, endDate: $('#fMulti').checked ? $('#fEnd').value : null, title: $('#fTitle').value.trim(), description: cleanRich(ed.innerHTML),
       track: $('#fTrack').value.trim(), trackSoon: $('#fSoon').checked, start: $('#fStart').value.trim(), province: $('#fProv').value,
       level: Number(document.querySelector('input[name=lev]:checked')?.value ?? -1),
       organizerId: users ? $('#fOrg').value : v.organizerId,
@@ -602,6 +697,24 @@ async function form(id, my) {
     const errs = {};
     if (!d.date) errs.date = 'Indica la data i l’hora.';
     else if ((!r || d.date !== dateVal) && new Date(d.date).getTime() < Date.now()) errs.date = 'La data ha de ser futura.';
+    if ($('#fMulti').checked && d.date) {
+      const s0 = new Date(d.date); s0.setHours(0, 0, 0, 0);
+      const n = d.endDate ? Math.round((new Date(d.endDate + 'T00:00') - s0) / 864e5) : NaN;
+      if (!d.endDate) errs.endDate = 'Indica l’últim dia de la sortida.';
+      else if (!(n >= 1)) errs.endDate = 'L’últim dia ha de ser posterior al primer.';
+      else if (n > 14) errs.endDate = 'Una sortida pot durar com a màxim 15 dies.';
+    }
+    const more = $('#fMore').checked;
+    if (more) {
+      readX();
+      const miss = extras.findIndex((x) => !x.data);
+      if (extras.length && !trackData) errs.gpx = 'Afegeix primer el fitxer GPX del track 1.';
+      else if (miss >= 0) errs.gpx = `Falta el fitxer GPX del track ${miss + 2}. Tria’l o treu aquest track.`;
+    }
+    d.trackTitle = more && trackData ? ($('#fT0').value.trim() || 'Track 1') : '';
+    d.extraTracks = more && trackData ? extras.filter((x) => x.data).map((x, i) => ({
+      title: x.title.trim() || `Track ${i + 2}`, pts: x.data.pts, loop: !!x.data.loop, down: x.data.down || 0, km: x.data.km, up: x.data.up || 0,
+      gpxPath: x.orig ? x.gpxPath : null, raw: x.orig ? null : x.data.raw || null })) : [];
     if (d.title.length < 3) errs.title = 'Posa un títol a la sortida (mínim 3 caràcters).';
     const descLen = plainText(d.description).length;
     if (descLen < 10) errs.description = 'Explica com serà la sortida (mínim 10 caràcters).';
@@ -612,17 +725,23 @@ async function form(id, my) {
     else if (!/^https:\/\/\S+\.\S+$/i.test(d.track)) errs.track = 'L’enllaç ha de començar per https://';
     if (!d.province) errs.province = 'Tria una província.';
     if (d.level < 0) errs.level = 'Tria el nivell de dificultat.';
-    ['date', 'title', 'description', 'image', 'track', 'province', 'level'].forEach((k) => setErr(k, errs[k] || ''));
+    ['date', 'endDate', 'gpx', 'title', 'description', 'image', 'track', 'province', 'level'].forEach((k) => setErr(k, errs[k] || ''));
     const first = Object.keys(errs)[0];
     if (first) { document.querySelector(`[data-f="${first}"]`).scrollIntoView({ block: 'center' }); return; }
     busy($('#fSave'), async () => {
-      let uploaded = null, gpxUp = null;
+      let uploaded = null, gpxUp = null; const xUp = [];
       try {
         d.imagePath = v.imagePath;
         if (newBlob) { uploaded = await store.uploadImage(newBlob); d.imagePath = uploaded; }
         d.gpxPath = trackData && trackData === v.trackData ? v.gpxPath || null : null;
         if (trackData && trackData !== v.trackData && trackData.raw) gpxUp = d.gpxPath = await store.uploadGpx(GCTrack.toGpx(trackData.raw, d.title));
+        for (const x of d.extraTracks) {
+          if (!x.gpxPath && x.raw) { x.gpxPath = await store.uploadGpx(GCTrack.toGpx(x.raw, `${d.title} · ${x.title}`)); if (x.gpxPath) xUp.push(x.gpxPath); }
+          delete x.raw;
+        }
         const savedId = await store.saveRide(d, r?.id, u.id);
+        const keepX = new Set(d.extraTracks.map((x) => x.gpxPath).filter(Boolean));
+        (v.extraTracks || []).forEach((x) => { if (x.gpxPath && !keepX.has(x.gpxPath)) store.removeGpx(x.gpxPath).catch(() => {}); });
         if (uploaded && v.imagePath && v.imagePath !== uploaded) store.removeImage(v.imagePath).catch(() => {});
         if (v.gpxPath && v.gpxPath !== d.gpxPath) store.removeGpx(v.gpxPath).catch(() => {});
         toast(r ? 'Canvis desats.' : 'Sortida publicada.');
@@ -630,6 +749,7 @@ async function form(id, my) {
       } catch (err) {
         if (uploaded) store.removeImage(uploaded).catch(() => {});
         if (gpxUp) store.removeGpx(gpxUp).catch(() => {});
+        xUp.forEach((g) => store.removeGpx(g).catch(() => {}));
         toast(errText(err));
       }
     });
@@ -664,7 +784,7 @@ async function admin(my) {
     </tbody></table></div>
     <h2 class="section-title">Sortides</h2>
     <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th></th></tr></thead><tbody>
-      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td>
+      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td>
         <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="5">Encara no hi ha sortides.</td></tr>'}
     </tbody></table></div></div>`;
   let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });

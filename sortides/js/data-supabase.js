@@ -9,6 +9,7 @@ window.createSupabaseStore = function (cfg) {
   // Adreça de tornada dels correus (confirmació i contrasenya): sempre la de l’app,
   // encara que s’estigui mirant una sortida amb l’adreça curta (/sortides/sortida-…)
   const back = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  const slugify = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
   const ok = ({ data, error }) => { if (error) throw error; return data; };
   const PAST_DAYS = 120; // sortides passades que es mostren a la portada
@@ -20,9 +21,15 @@ window.createSupabaseStore = function (cfg) {
     track: r.track_url || '', trackSoon: !!r.track_soon, thumb: r.track_thumb || '', start: r.start_place || '', province: r.province,
     level: r.difficulty, count: r.signups_count || 0, cancelled: !!r.cancelled, cancelReason: r.cancel_reason || '',
     km: r.distance_km != null ? Number(r.distance_km) : null, up: r.elevation_gain ?? null,
-    gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks,
+    gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks, endDate: r.end_day || null,
     gpxUrl: r.gpx_path ? sb.storage.from(GPX).getPublicUrl(r.gpx_path, { download: `${r.slug || 'sortida'}.gpx` }).data.publicUrl : '',
-    trackData: r.track_points ? { ...r.track_points, km: Number(r.distance_km) || 0, up: r.elevation_gain || 0 } : null,
+    // Primer track (els km i el desnivell propis van dins de track_points; distance_km és el total de tots els tracks)
+    trackData: r.track_points ? { ...r.track_points, km: Number(r.track_points.km ?? r.distance_km) || 0, up: Number(r.track_points.up ?? r.elevation_gain) || 0 } : null,
+    trackTitle: r.track_title || '',
+    extraTracks: Array.isArray(r.extra_tracks) ? r.extra_tracks.filter((x) => x && Array.isArray(x.pts) && x.pts.length > 1).map((x) => ({
+      title: x.title || '', pts: x.pts, loop: !!x.loop, down: Number(x.down) || 0, km: Number(x.km) || 0, up: Number(x.up) || 0,
+      gpxPath: x.gpx_path || null, gpxUrl: x.gpx_path ? sb.storage.from(GPX).getPublicUrl(x.gpx_path, { download: `${r.slug || 'sortida'}-${slugify(x.title || 'track')}.gpx` }).data.publicUrl : '',
+    })) : [],
   });
 
   return {
@@ -63,7 +70,7 @@ window.createSupabaseStore = function (cfg) {
     async listRides() {
       const since = new Date(Date.now() - PAST_DAYS * 864e5).toISOString();
       const rows = ok(await sb.from('rides')
-        .select('id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,organizer:profiles!rides_organizer_id_fkey(username)')
+        .select('id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,organizer:profiles!rides_organizer_id_fkey(username)')
         .gte('date', since).order('date', { ascending: true }));
       return rows.map(mapRide);
     },
@@ -72,7 +79,8 @@ window.createSupabaseStore = function (cfg) {
       const sel = '*,organizer:profiles!rides_organizer_id_fkey(username)';
       let r = ok(await sb.from('rides').select(sel).eq(byId ? 'id' : 'slug', key).maybeSingle());
       // Enllaços d’abans del format curt (6-febrer-2027-…): es busquen per l’identificador antic
-      if (!r && !byId) r = ok(await sb.from('rides').select(sel).eq('slug_old', key).maybeSingle());
+      // Enllaços amb un identificador anterior (format antic o data canviada)
+      if (!r && !byId) r = ok(await sb.from('rides').select(sel).contains('slug_aliases', [key]).limit(1).maybeSingle());
       if (!r) return null;
       const ride = mapRide(r);
       ride.participants = []; ride.comments = []; ride.perks = null;
@@ -110,14 +118,17 @@ window.createSupabaseStore = function (cfg) {
     async profileStats(username) { return ok(await sb.rpc('profile_stats', { p_username: username })); },
     async saveRide(d, id, meId) {
       const row = {
-        date: new Date(d.date).toISOString(), title: d.title, description: d.description,
+        date: new Date(d.date).toISOString(), end_day: d.endDate || null, title: d.title, description: d.description,
         image_path: d.imagePath, organizer_id: d.organizerId, track_url: d.trackSoon ? null : d.track, track_soon: !!d.trackSoon,
         track_thumb: d.trackData ? window.GCTrack.thumbPath(d.trackData) : null,
         start_place: d.start || null, province: d.province, difficulty: d.level,
-        track_points: d.trackData ? { pts: d.trackData.pts, loop: !!d.trackData.loop, down: d.trackData.down || 0 } : null,
-        distance_km: d.trackData ? d.trackData.km : null,
-        elevation_gain: d.trackData ? d.trackData.up : null,
+        track_points: d.trackData ? { pts: d.trackData.pts, loop: !!d.trackData.loop, down: d.trackData.down || 0, km: d.trackData.km, up: d.trackData.up || 0 } : null,
         gpx_path: d.trackData ? d.gpxPath || null : null,
+        track_title: d.trackData && d.trackTitle ? d.trackTitle : null,
+        extra_tracks: d.trackData ? (d.extraTracks || []).map((x) => ({ title: x.title, pts: x.pts, loop: !!x.loop, down: x.down || 0, km: x.km, up: x.up || 0, gpx_path: x.gpxPath || null })) : [],
+        // Total de tots els tracks (és el que surt a les targetes i a les estadístiques)
+        distance_km: d.trackData ? Math.round([d.trackData, ...(d.extraTracks || [])].reduce((n, x) => n + (Number(x.km) || 0), 0) * 10) / 10 : null,
+        elevation_gain: d.trackData ? [d.trackData, ...(d.extraTracks || [])].reduce((n, x) => n + (Number(x.up) || 0), 0) : null,
       };
       if (id) return ok(await sb.from('rides').update(row).eq('id', id).select('slug').single()).slug;
       const r = ok(await sb.from('rides').insert(row).select('id,slug').single());
@@ -132,9 +143,9 @@ window.createSupabaseStore = function (cfg) {
     async setCancelled(id, cancelled, reason) {
       ok(await sb.from('rides').update({ cancelled, cancel_reason: cancelled ? (reason || null) : null }).eq('id', id).select('id').single());
     },
-    async deleteRide(id, imagePath, gpxPath) {
+    async deleteRide(id, imagePath, gpxPath, extraGpx = []) {
       ok(await sb.from('rides').delete().eq('id', id));
-      try { await this.removeImage(imagePath); await this.removeGpx(gpxPath); } catch (e) { /* els fitxers òrfens no són crítics */ }
+      try { await this.removeImage(imagePath); await this.removeGpx(gpxPath); for (const g of extraGpx) await this.removeGpx(g); } catch (e) { /* els fitxers òrfens no són crítics */ }
     },
     async join(rideId, userId) { ok(await sb.from('signups').insert({ ride_id: rideId, user_id: userId })); },
     async leave(rideId, userId) { ok(await sb.from('signups').delete().eq('ride_id', rideId).eq('user_id', userId)); },

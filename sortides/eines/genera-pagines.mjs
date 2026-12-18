@@ -14,7 +14,7 @@ const KEY = process.env.SUPABASE_ANON_KEY || pick('SUPABASE_ANON_KEY');
 if (!URL_ || !KEY) { console.log('config.js no té les claus de Supabase: no es genera res.'); process.exit(0); }
 
 const since = new Date(Date.now() - 365 * 864e5).toISOString();
-const res = await fetch(`${URL_}/rest/v1/rides?select=slug,title,date,start_place,province,distance_km,elevation_gain,difficulty,image_path,cancelled,description&date=gte.${since}&order=date.desc&limit=2000`, {
+const res = await fetch(`${URL_}/rest/v1/rides?select=slug,slug_aliases,end_day,title,date,start_place,province,distance_km,elevation_gain,difficulty,image_path,cancelled,description&date=gte.${since}&order=date.desc&limit=2000`, {
   headers: { apikey: KEY, Authorization: KEY.startsWith('eyJ') ? `Bearer ${KEY}` : undefined },
 });
 if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
@@ -23,6 +23,12 @@ const rides = await res.json();
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LEV = ['Fàcil', 'Moderat', 'Difícil', 'Molt difícil', 'Sols experts/es'];
 const fmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', weekday: 'long', day: 'numeric', month: 'long' });
+const hourFmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', hour: 'numeric', minute: '2-digit' });
+// Sortides de diversos dies: «Del dissabte, 28 de maig al dilluns, 30 de maig · sortida a les 8:30»
+const when = (r) => (r.end_day
+  ? `Del ${dayFmt.format(new Date(r.date))} al ${dayFmt.format(new Date(r.end_day + 'T12:00:00Z'))} · sortida a les ${hourFmt.format(new Date(r.date))}`
+  : fmt.format(new Date(r.date)));
 const plain = (html) => String(html || '').replace(/<\/(p|li)>/g, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 const SLUG = /^[a-z0-9-]{1,100}$/;
 
@@ -30,7 +36,7 @@ const keep = new Set();
 for (const r of rides) {
   if (!SLUG.test(r.slug)) continue;
   const img = r.image_path ? `${URL_}/storage/v1/object/public/ride-images/${r.image_path}` : 'https://www.gravelcatalunya.com/img/logo.png';
-  const facts = [fmt.format(new Date(r.date)), r.start_place || r.province,
+  const facts = [when(r), r.start_place || r.province,
     r.distance_km ? `${String(r.distance_km).replace('.', ',')} km` : '', r.elevation_gain ? `↗ ${r.elevation_gain} m` : '', LEV[r.difficulty] || ''].filter(Boolean).join(' · ');
   const title = `${r.cancelled ? 'ANUL·LADA · ' : ''}${r.title}`;
   const desc = `${facts}. ${plain(r.description)}`.slice(0, 280);
@@ -55,11 +61,17 @@ for (const r of rides) {
 </head><body><p><a href="${esc(target)}">Obre la sortida «${esc(r.title)}»</a></p>
 <script>location.replace(${JSON.stringify(target)});</script></body></html>
 `;
-  const file = `sortida-${r.slug}.html`;
-  keep.add(file);
-  const path = join(dir, file);
-  const old = await readFile(path, 'utf8').catch(() => '');
-  if (old !== html) await writeFile(path, html);
+  // La pàgina de l’identificador actual i, perquè els enllaços antics continuïn
+  // funcionant, una per a cada identificador anterior (porten a la mateixa fitxa)
+  for (const sl of [r.slug, ...(r.slug_aliases || [])]) {
+    if (!SLUG.test(sl)) continue;
+    const file = `sortida-${sl}.html`;
+    if (keep.has(file)) continue;
+    keep.add(file);
+    const path = join(dir, file);
+    const old = await readFile(path, 'utf8').catch(() => '');
+    if (old !== html) await writeFile(path, html);
+  }
 }
 // Només s’esborren les pàgines de sortides que ja no existeixen (cap altre fitxer de l’app)
 const PAGE = /^sortida-[a-z0-9-]{1,100}\.html$/;

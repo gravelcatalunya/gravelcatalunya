@@ -1,7 +1,7 @@
 // Capa de dades de demostració: imita Supabase però desa al navegador.
 // Serveix per provar l’app sense configurar res.
 window.createDemoStore = function () {
-  const KEY = 'gc-sortides-demo-v9';
+  const KEY = 'gc-sortides-demo-v12';
   const uid = () => Math.random().toString(36).slice(2, 10);
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (days, h, m) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -27,12 +27,34 @@ window.createDemoStore = function () {
   }
 
   // Mateix format d’adreça que genera la base de dades
-  // Mateix format que la base de dades: DD-MM-AA i, si cal, -2, -3…
-  const slugOf = (dateIso, title, taken) => {
-    const d = new Date(dateIso), p2 = (n) => String(n).padStart(2, '0');
-    const base = `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${p2(d.getFullYear() % 100)}`;
+  // Mateix format que la base de dades: 15-febrer-2027, 28-29-30-maig-2027, 1-al-7-juny-2027 (i -2, -3… si cal)
+  const MSLUG = ['gener', 'febrer', 'marc', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+  const slugText = (dateIso, endDate) => {
+    const a = new Date(dateIso); a.setHours(12, 0, 0, 0);
+    const one = (x) => `${x.getDate()}-${MSLUG[x.getMonth()]}-${x.getFullYear()}`;
+    if (!endDate) return one(a);
+    const [y, m, d] = endDate.split('-').map(Number), b = new Date(y, m - 1, d, 12);
+    const n = Math.round((b - a) / 864e5) + 1;
+    if (n <= 1) return one(a);
+    if (n > 4) {
+      const sameM = a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
+      return `${a.getDate()}${sameM ? '' : '-' + MSLUG[a.getMonth()] + (a.getFullYear() !== b.getFullYear() ? '-' + a.getFullYear() : '')}-al-${one(b)}`;
+    }
+    let out = '', x = new Date(a);
+    for (;;) {
+      out += x.getDate();
+      if (x.getDate() === b.getDate() && x.getMonth() === b.getMonth()) break;
+      const nx = new Date(x); nx.setDate(x.getDate() + 1);
+      if (nx.getMonth() !== x.getMonth()) out += '-' + MSLUG[x.getMonth()] + (nx.getFullYear() !== x.getFullYear() ? '-' + x.getFullYear() : '');
+      out += '-'; x = nx;
+    }
+    return `${out}-${MSLUG[b.getMonth()]}-${b.getFullYear()}`;
+  };
+  const slugOf = (dateIso, endDate, taken) => {
+    const base = slugText(dateIso, endDate);
     let c = base, n = 1; while (taken.includes(c)) c = `${base}-${++n}`; return c;
   };
+  const ymd = (iso, plus) => { const d = new Date(iso); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   function seed() {
     const users = [
@@ -47,10 +69,21 @@ window.createDemoStore = function () {
       r({ date: iso(7, 9, 0), title: 'Priorat entre vinyes i costers', description: '<p>Ruta per camins de vinya entre Falset, Gratallops i Porrera. Desnivell constant amb <strong>rampes curtes però dretes</strong>.</p><ol><li>Trobada a les 8:45 a la plaça.</li><li>Sortida puntual a les 9:00.</li><li>Dinar opcional a Porrera.</li></ol>', image: scene('#E9C9A0', '#F5E6D3', '#8C6A4F', '#6E5240', '#4E3A2E', '#FFF1CF'), organizerId: 'u1', track: 'https://www.komoot.com', trackData: synth(41.145, 0.82, 7, 300, 300, 2), start: 'Plaça de la Quartera, Falset', province: 'Tarragona', level: 2, participants: ['u1'] }),
       r({ date: iso(10, 8, 0), title: 'Garrotxa volcànica', description: 'Volta tranquil·la per la Fageda d’en Jordà i els volcans de Santa Margarida i el Croscat. Ideal per a qui comença amb el gravel.', image: scene('#B9D3C2', '#E8F0EA', '#6E8F5C', '#4E7342', '#35552E', '#F7F0C8'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(42.18, 2.49, 5, 430, 120, 3), start: 'Parc Nou, Olot', province: 'Girona', level: 0, participants: ['u3', 'u2', 'u1'] }),
       r({ date: iso(17, 7, 30), title: 'Serra del Montsec des d’Àger', description: 'Etapa llarga i exigent amb pujada per pista i baixada tècnica cap al pantà de Canelles. Aigua per a tot el dia: no hi ha fonts fiables.', image: scene('#A7B8D6', '#E4E9F2', '#7D7A86', '#5E5C68', '#403F49', '#FCE9C2'), organizerId: 'u2', track: 'https://www.komoot.com', start: 'Àger', cancelled: true, cancelReason: 'Previsió de pluja forta i vent a la serra. La tornarem a programar d’aquí a unes setmanes.', province: 'Lleida', level: 3 }),
-      r({ date: iso(31, 8, 0), title: 'Pirinexus en dues etapes', description: 'Bikepacking per la Pirinexus amb nit a Prats de Molló. Cal portar alforges i sac de dormir. Ritme alt i molt desnivell: només amb experiència en rutes llargues.', image: scene('#C9D9EC', '#F1F5FA', '#7593AE', '#58758F', '#3D566C', '#FFFFFF'), organizerId: 'u1', track: '', trackSoon: true, start: 'Estació de Girona', province: 'Fora de Catalunya', level: 4 }),
+      r({ date: iso(31, 8, 0), title: 'Pirinexus en tres etapes', description: 'Bikepacking per la Pirinexus amb nit a Prats de Molló. Cal portar alforges i sac de dormir. Ritme alt i molt desnivell: només amb experiència en rutes llargues.', image: scene('#C9D9EC', '#F1F5FA', '#7593AE', '#58758F', '#3D566C', '#FFFFFF'), organizerId: 'u1', track: '', trackSoon: true, start: 'Estació de Girona', province: 'Fora de Catalunya', level: 4 }),
       r({ date: iso(-9, 9, 0), title: 'Delta de l’Ebre en pla', description: 'Sortida de descoberta per les pistes dels arrossars i les llacunes.', image: scene('#F2D6A8', '#FBEEDC', '#B9A36A', '#8E8B54', '#6A7440', '#FFF6DE'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(40.72, 0.72, 6, 2, 4, 6), start: 'Deltebre', province: 'Tarragona', level: 0, participants: ['u3', 'u2'], comments: [{ id: 'c1', userId: 'u2', text: 'Quin vent de cara a la tornada! Bona sortida igualment.', at: iso(-8, 18, 0) }] }),
     ];
-    rides.forEach((x, i) => { x.slug = slugOf(x.date, x.title, rides.slice(0, i).map((y) => y.slug)); });
+    rides[0].perks = { title: 'Avantatges per a la comunitat', partner: 'Taller de bicis d’exemple', note: 'Codi vàlid fins a final de mes a la botiga en línia. Un sol ús per persona.',
+      items: [{ kind: 'code', label: 'Codi de descompte (10 %)', value: 'GRAVELCAT10' }, { kind: 'link', label: 'Botiga en línia', value: 'https://www.gravelcatalunya.com/' }, { kind: 'text', label: 'Avituallament', value: 'Cafè gratuït al punt de sortida per a la gent apuntada.' }] };
+    const pir = rides.find((x) => x.title.startsWith('Pirinexus'));
+    if (pir) {
+      pir.endDate = ymd(pir.date, 2); pir.trackSoon = false; pir.track = 'https://www.komoot.com';
+      pir.trackData = synth(42.0, 2.75, 14, 150, 500, 7, false); pir.trackTitle = 'Etapa 1: Girona – Olot';
+      pir.extraTracks = [
+        { title: 'Etapa 2: Olot – Prats de Molló', ...synth(42.25, 2.55, 13, 600, 700, 8, false) },
+        { title: 'Etapa 3: Prats de Molló – Girona', ...synth(42.2, 2.95, 16, 300, 600, 9, false) },
+      ].map(({ raw, ...x }) => x);
+    }
+    rides.forEach((x, i) => { x.slug = slugOf(x.date, x.endDate, rides.slice(0, i).map((y) => y.slug)); x.aliases = []; });
     return { users, rides, session: null };
   }
 
@@ -69,11 +102,14 @@ window.createDemoStore = function () {
 
   const RESERVED = (u) => /(^|[._])(admin|administracio|administrador|moderador|moderacio|suport|oficial|staff|root)([._]|$)/.test(u) || u.replace(/[._]/g, '').includes('gravelcatalunya');
   const mapRide = (r) => ({
-    id: r.id, slug: r.slug, date: r.date, title: r.title, description: r.description, imagePath: r.image, image: r.image,
+    id: r.id, slug: r.slug, date: r.date, endDate: r.endDate || null, title: r.title, description: r.description, imagePath: r.image, image: r.image,
     organizerId: r.organizerId, organizerName: nameOf(r.organizerId), track: r.track, start: r.start || '',
     province: r.province, level: r.level, count: r.participants.length, trackSoon: !!r.trackSoon, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
     thumb: r.trackData ? window.GCTrack.thumbPath(r.trackData) : '',
-    trackData: r.trackData || null, km: r.trackData?.km ?? null, up: r.trackData?.up ?? null,
+    trackData: r.trackData || null, trackTitle: r.trackTitle || '', extraTracks: (r.extraTracks || []).map((x) => ({ ...x, gpxUrl: '' })),
+    km: r.trackData ? Math.round([r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.km || 0), 0) * 10) / 10 : null,
+    up: r.trackData ? [r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.up || 0), 0) : null,
+    hasPerks: !!r.perks,
   });
 
   return {
@@ -117,11 +153,12 @@ window.createDemoStore = function () {
 
     async listRides() { return wait(S.rides.map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
     async getRide(key, loggedIn) {
-      const r = S.rides.find((x) => x.slug === key || x.id === key);
+      const r = S.rides.find((x) => x.slug === key || x.id === key) || S.rides.find((x) => (x.aliases || []).includes(key));
       if (!r) return wait(null);
       const ride = mapRide(r);
       ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
+      ride.perks = active() && r.perks ? JSON.parse(JSON.stringify(r.perks)) : null;
       return wait(ride);
     },
     async uploadImage(blob) {
@@ -160,20 +197,31 @@ window.createDemoStore = function () {
     },
     async saveRide(d, id, meId) {
       const u = active(); if (!u) deny('Has d’entrar per fer això.');
-      const fields = { date: new Date(d.date).toISOString(), title: d.title, description: d.description, image: d.imagePath, organizerId: d.organizerId, track: d.trackSoon ? '' : d.track, trackSoon: !!d.trackSoon, trackData: d.trackData || null, start: d.start, province: d.province, level: d.level };
+      const fields = { date: new Date(d.date).toISOString(), endDate: d.endDate || null, title: d.title, description: d.description, image: d.imagePath, organizerId: d.organizerId, track: d.trackSoon ? '' : d.track, trackSoon: !!d.trackSoon, trackData: d.trackData || null, trackTitle: d.trackData ? d.trackTitle || '' : '', extraTracks: d.trackData ? (d.extraTracks || []).map(({ gpxPath, gpxUrl, raw, ...x }) => x) : [], start: d.start, province: d.province, level: d.level };
       if (id) {
         const r = S.rides.find((x) => x.id === id);
         if (!isAdmin() && r.organizerId !== u.id) deny('No pots editar aquesta sortida.');
         if (!isAdmin()) fields.organizerId = r.organizerId;
         const prev = { ...r }; Object.assign(r, fields);
+        if (slugText(prev.date, prev.endDate) !== slugText(r.date, r.endDate)) {   // han canviat els dies: identificador nou
+          r.aliases = [...(prev.aliases || []), prev.slug];
+          r.slug = slugOf(r.date, r.endDate, S.rides.filter((x) => x !== r).flatMap((x) => [x.slug, ...(x.aliases || [])]));
+          r.aliases = r.aliases.filter((a) => a !== r.slug);
+        }
         try { save(); } catch (e) { Object.assign(r, prev); throw e; }
         return wait(r.slug);
       }
       if (!isAdmin()) fields.organizerId = u.id;
-      const r = { id: uid(), slug: slugOf(fields.date, fields.title, S.rides.map((x) => x.slug)), ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] };
+      const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] };
       S.rides.push(r);
       try { save(); } catch (e) { S.rides.pop(); throw e; }
       return wait(r.slug);
+    },
+    async savePerks(rideId, perks) {
+      if (!isAdmin()) deny('Només l’administració pot configurar els avantatges.');
+      const r = S.rides.find((x) => x.id === rideId); if (!r) deny('No permès.');
+      if (perks) r.perks = JSON.parse(JSON.stringify(perks)); else delete r.perks;
+      save(); return wait();
     },
     async setCancelled(id, cancelled, reason) {
       const u = active(), r = S.rides.find((x) => x.id === id);

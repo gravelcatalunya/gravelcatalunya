@@ -299,6 +299,177 @@ window.GCTrack = (() => {
     } else start();
   }
 
+  /* ---------- Sortides amb diversos tracks (etapes, variants…) ----------
+     Un mapa amb tots els tracks de colors i la llegenda amb els títols, i
+     a sota el perfil de cada track. */
+  const COLORS = ['#00968B', '#E4572E', '#3B5BDB', '#B5179E', '#E8A100', '#2B8A3E', '#7048E8', '#C92A2A',
+    '#0B7285', '#5C940D', '#D6336C', '#495057', '#1864AB', '#A0522D', '#862E9C'];
+  const colorOf = (i) => COLORS[i % COLORS.length];
+  const escT = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function analyse(t) {
+    const N = t.pts.length, cum = [0];
+    for (let i = 1; i < N; i++) cum[i] = cum[i - 1] + hav(t.pts[i - 1], t.pts[i]);
+    const total = cum[N - 1] || 1;
+    const hasEle = t.pts.every((p) => Number.isFinite(p[2]));
+    const grade = new Array(N).fill(0);
+    if (hasEle) {
+      let a = 0, b = 0;
+      for (let i = 0; i < N; i++) {
+        while (cum[i] - cum[a] > 0.15) a++;
+        while (b < N - 1 && cum[b] - cum[i] < 0.15) b++;
+        const dk = cum[b] - cum[a];
+        grade[i] = dk > 0.03 ? ((t.pts[b][2] - t.pts[a][2]) / (dk * 1000)) * 100 : 0;
+      }
+    }
+    const es = hasEle ? t.pts.map((p) => p[2]) : [0];
+    return { N, cum, total, hasEle, grade, maxG: hasEle ? Math.max(...grade) : 0, minE: Math.min(...es), maxE: Math.max(...es) };
+  }
+  function profileHTML(t, a) {
+    if (!a.hasEle) return '<p class="muted trk-noele">Aquest track no inclou altituds.</p>';
+    const PW = 1000, PH = 200, span = Math.max(40, a.maxE - a.minE);
+    const lo = a.minE - span * 0.1, hi = a.maxE + span * 0.12;
+    const X = (i) => (a.cum[i] / a.total) * PW, Y = (e) => PH - ((e - lo) / (hi - lo)) * PH;
+    let polys = '';
+    for (let i = 0; i < a.N - 1; i++) {
+      const x1 = X(i).toFixed(1), x2 = (X(i + 1) + 0.6).toFixed(1);
+      polys += `<path d="M${x1} ${PH}L${x1} ${Y(t.pts[i][2]).toFixed(1)}L${x2} ${Y(t.pts[i + 1][2]).toFixed(1)}L${x2} ${PH}Z" fill="${gradeColor(a.grade[i])}"/>`;
+    }
+    const line = t.pts.map((p, i) => `${X(i).toFixed(1)} ${Y(p[2]).toFixed(1)}`).join('L');
+    const eStep = niceStep(hi - lo, 3), kStep = niceStep(a.total, 5);
+    let grid = '', yLab = '', xLab = '';
+    for (let e = Math.ceil(lo / eStep) * eStep; e < hi; e += eStep) {
+      grid += `<path d="M0 ${Y(e).toFixed(1)}H${PW}" class="trk-grid"/>`;
+      yLab += `<span class="trk-ylab" style="top:${(Y(e) / PH * 100).toFixed(2)}%">${Math.round(e).toLocaleString('ca')} m</span>`;
+    }
+    for (let k = kStep; k < a.total - kStep * 0.6; k += kStep) {
+      grid += `<path d="M${(k / a.total * PW).toFixed(1)} 0V${PH}" class="trk-grid"/>`;
+      xLab += `<span class="trk-xlab" style="left:${(k / a.total * 100).toFixed(2)}%">${fmtKm(k).replace(/,0$/, '')}</span>`;
+    }
+    xLab += `<span class="trk-xlab end">${fmtKm(t.km)} km</span>`;
+    return `<div class="trk-profwrap"><div class="trk-prof"><svg viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="none" aria-hidden="true">${grid}<g class="trk-fill">${polys}</g><path class="trk-pline" d="M${line}"/></svg>
+      ${yLab}${xLab}<div class="trk-cursor" hidden></div><div class="trk-tip" hidden></div></div></div>`;
+  }
+
+  function renderMulti(el, tracks, opts = {}) {
+    const A = tracks.map(analyse);
+    const totKm = tracks.reduce((n, t) => n + (Number(t.km) || 0), 0);
+    const totUp = tracks.reduce((n, t) => n + (Number(t.up) || 0), 0);
+    const anyEle = A.some((a) => a.hasEle);
+    const maxE = Math.max(...A.filter((a) => a.hasEle).map((a) => a.maxE), 0);
+    // Dibuix de reserva amb tots els tracks a la mateixa escala
+    const W = 640, H = 400;
+    const allXY = project(tracks.flatMap((t) => t.pts), W, H, 34, 34);
+    let off = 0;
+    const XY = tracks.map((t) => { const xy = allXY.slice(off, off + t.pts.length); off += t.pts.length; return xy; });
+    const paths = XY.map((xy, i) => { const d = 'M' + xy.map((p) => p.join(' ')).join('L'); return `<path d="${d}" class="trk-halo"/><path d="${d}" class="trk-line" style="stroke:${colorOf(i)}" data-ti="${i}"/>`; }).join('');
+    const starts = XY.map((xy, i) => `<circle cx="${xy[0][0]}" cy="${xy[0][1]}" r="8" fill="${colorOf(i)}" stroke="#fff" stroke-width="3"/>`).join('');
+    el.innerHTML = `
+      <div class="trk-stats">
+        <div><b>${fmtKm(totKm)}</b><span>km en total</span></div>
+        ${anyEle ? `<div><b>${totUp.toLocaleString('ca')}</b><span>m de desnivell + en total</span></div>` : ''}
+        <div><b>${tracks.length}</b><span>tracks</span></div>
+        ${anyEle ? `<div><b>${maxE.toLocaleString('ca')}</b><span>m d’altitud màxima</span></div>` : ''}
+      </div>
+      <div class="trk-map multi">
+        <svg class="trk-draw" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Dibuix dels recorreguts">${paths}${starts}<circle r="8" class="trk-dot" cx="-50" cy="-50"/></svg>
+      </div>
+      <div class="trk-mlegend" role="list" aria-label="Llegenda del mapa">${tracks.map((t, i) => `<button type="button" role="listitem" data-ti="${i}" title="Mostra només aquest track al mapa"><i style="background:${colorOf(i)}"></i>${escT(t.title)}</button>`).join('')}</div>
+      <div class="trk-stages">${tracks.map((t, i) => `<section class="trk-stage" data-ti="${i}">
+        <header><span class="trk-num" style="background:${colorOf(i)}">${i + 1}</span><div class="trk-sttl"><h3>${escT(t.title)}</h3><span>${escT(summary(t))}</span></div>
+          ${opts.onDownload ? `<button type="button" class="btn ghost small" data-dl="${i}">GPX</button>` : ''}</header>
+        ${profileHTML(t, A[i])}</section>`).join('')}
+        ${anyEle ? `<div class="trk-grades">${GRADES.map((g) => `<span><i style="background:${g.c}"></i>${g.t}</span>`).join('')}</div>` : ''}</div>`;
+
+    const host = el.querySelector('.trk-map'), dot = el.querySelector('.trk-dot');
+    let hoverMarker = null, lines = [], map = null;
+    const boxes = [...el.querySelectorAll('.trk-stage')].map((s) => s.querySelector('.trk-prof'));
+    const show = (ti, i) => {
+      boxes.forEach((b) => { if (b) { b.querySelector('.trk-cursor').hidden = true; b.querySelector('.trk-tip').hidden = true; } });
+      if (ti == null) { dot.setAttribute('cx', -50); if (hoverMarker) hoverMarker.setStyle({ opacity: 0, fillOpacity: 0 }); return; }
+      const t = tracks[ti], a = A[ti];
+      dot.setAttribute('cx', XY[ti][i][0]); dot.setAttribute('cy', XY[ti][i][1]);
+      if (hoverMarker) { hoverMarker.setLatLng([t.pts[i][0], t.pts[i][1]]); hoverMarker.setStyle({ opacity: 1, fillOpacity: 1, fillColor: colorOf(ti) }); }
+      const b = boxes[ti];
+      if (b && a.hasEle) {
+        const f = (a.cum[i] / a.total) * 100, cur = b.querySelector('.trk-cursor'), tip = b.querySelector('.trk-tip');
+        cur.hidden = false; tip.hidden = false; cur.style.left = f + '%'; tip.style.left = Math.min(82, Math.max(18, f)) + '%';
+        tip.innerHTML = `km ${fmtKm(a.cum[i])} <b>${t.pts[i][2].toLocaleString('ca')} m</b> <span style="color:${gradeColor(a.grade[i])}">●</span> ${fmtPct(a.grade[i])}`;
+      }
+    };
+    const idxAt = (a, km) => { let lo = 0, hi = a.N - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (a.cum[m] < km) lo = m + 1; else hi = m; } return lo; };
+    boxes.forEach((b, ti) => {
+      if (!b) return;
+      const move = (x) => { const r = b.getBoundingClientRect(); show(ti, idxAt(A[ti], Math.min(1, Math.max(0, (x - r.left) / r.width)) * A[ti].total)); };
+      b.addEventListener('pointermove', (e) => move(e.clientX));
+      b.addEventListener('pointerdown', (e) => move(e.clientX));
+      b.addEventListener('pointerleave', () => show(null));
+    });
+    el.querySelectorAll('[data-dl]').forEach((btn) => btn.addEventListener('click', () => opts.onDownload(Number(btn.dataset.dl))));
+    // Llegenda: un clic mostra només aquell track (i hi fa zoom); un altre clic els torna a mostrar tots
+    let focus = null;
+    const legend = [...el.querySelectorAll('.trk-mlegend button')];
+    const setFocus = (ti) => {
+      focus = focus === ti ? null : ti;
+      legend.forEach((b, i) => b.classList.toggle('off', focus != null && i !== focus));
+      el.querySelectorAll('.trk-draw .trk-line').forEach((pth) => { pth.style.opacity = focus == null || Number(pth.dataset.ti) === focus ? 1 : 0.18; });
+      lines.forEach((l, i) => l.setStyle({ opacity: focus == null || i === focus ? 1 : 0.2 }));
+      if (map) map.fitBounds(focus == null ? L0.featureGroup(lines).getBounds() : lines[focus].getBounds(), { padding: [28, 28] });
+    };
+    legend.forEach((b) => b.addEventListener('click', () => setFocus(Number(b.dataset.ti))));
+    let L0 = null;
+
+    if (!opts.realMap) return;
+    const start = async () => {
+      try {
+        await loadLeaflet();
+        const L = L0 = window.L;
+        const box = document.createElement('div'); box.className = 'trk-leaflet'; host.appendChild(box);
+        map = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.25, zoomDelta: 0.5 });
+        map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+        map.on('click focus', () => map.scrollWheelZoom.enable());
+        box.addEventListener('mouseleave', () => map.scrollWheelZoom.disable());
+        const tiles = L.tileLayer(opts.tileUrl || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+        });
+        let shown = false, failed = 0;
+        tiles.on('tileload', () => { if (!shown) { shown = true; host.classList.add('real'); } });
+        tiles.on('tileerror', () => { if (!shown && ++failed >= 3) { map.remove(); map = null; box.remove(); } });
+        tiles.addTo(map);
+        const LL = tracks.map((t) => t.pts.map((p) => [p[0], p[1]]));
+        LL.forEach((ll) => L.polyline(ll, { color: '#FFFFFF', weight: 9, opacity: 0.95, interactive: false }).addTo(map));
+        lines = LL.map((ll, i) => L.polyline(ll, { color: colorOf(i), weight: 5, opacity: 1, interactive: false }).addTo(map));
+        const icon = (html, cls, size) => L.divIcon({ html, className: cls, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+        // Inici de cada track, numerat
+        LL.forEach((ll, i) => L.marker(ll[0], { icon: icon(`<span style="background:${colorOf(i)};color:#fff">${i + 1}</span>`, 'trk-pin', 30), title: tracks[i].title, keyboard: false }).addTo(map));
+        hoverMarker = L.circleMarker(LL[0][0], { radius: 8, color: '#fff', weight: 3, fillColor: '#14161D', opacity: 0, fillOpacity: 0, interactive: false }).addTo(map);
+        const all = L.featureGroup(lines);
+        const Fit = L.Control.extend({
+          options: { position: 'topright' },
+          onAdd() {
+            const b = L.DomUtil.create('button', 'trk-fit');
+            b.type = 'button'; b.textContent = 'Tota la ruta'; b.title = 'Torna a veure tots els tracks';
+            L.DomEvent.disableClickPropagation(b);
+            b.addEventListener('click', () => { if (focus != null) setFocus(focus); else map.fitBounds(all.getBounds(), { padding: [28, 28] }); });
+            return b;
+          },
+        });
+        map.addControl(new Fit());
+        map.on('mousemove', (e) => {
+          const pt = map.latLngToContainerPoint(e.latlng); let best = null, bd = 400;
+          LL.forEach((ll, ti) => { if (focus != null && ti !== focus) return; for (let i = 0; i < ll.length; i++) { const q = map.latLngToContainerPoint(ll[i]); const dd = (q.x - pt.x) ** 2 + (q.y - pt.y) ** 2; if (dd < bd) { bd = dd; best = [ti, i]; } } });
+          if (best) show(best[0], best[1]); else show(null);
+        });
+        map.on('mouseout', () => show(null));
+        map.fitBounds(all.getBounds(), { padding: [28, 28] });
+        setTimeout(() => map && map.invalidateSize(), 200);
+      } catch (e) { /* sense mapa real: es queda el dibuix */ }
+    };
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { io.disconnect(); start(); } }, { rootMargin: '200px' });
+      io.observe(host);
+    } else start();
+  }
+
   let leafletP = null;
   function loadLeaflet() {
     if (window.L) return Promise.resolve();
@@ -312,5 +483,5 @@ window.GCTrack = (() => {
     return leafletP;
   }
 
-  return { parseGpx, fromPoints, toGpx, summary, miniSvg, noGpxMini, thumbPath, render, fmtKm };
+  return { parseGpx, fromPoints, toGpx, summary, miniSvg, noGpxMini, thumbPath, render, renderMulti, colorOf, fmtKm };
 })();
