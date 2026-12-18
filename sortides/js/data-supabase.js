@@ -204,8 +204,27 @@ window.createSupabaseStore = function (cfg) {
     async adminUsers() {
       return ok(await sb.rpc('admin_list_users')).map((u) => ({
         id: u.id, name: u.name, username: u.username, email: u.email, role: u.role, blocked: u.blocked, rides: Number(u.rides_count) || 0,
+        signups: Number(u.signups_count) || 0, since: u.created_at, lastSignIn: u.last_sign_in_at || null,
       }));
     },
+    // Panell: totes les sortides publicades (també les passades i les amagades), per cercar i filtrar
+    async adminRides() {
+      const rows = ok(await sb.from('rides').select(LIST_COLS).eq('review_status', 'published').order('date', { ascending: false }).limit(5000));
+      return rows.map(mapRide);
+    },
+    // Inscrits amb nom i correu (només administració; la base de dades ho deixa anotat a l'historial)
+    async adminRideSignups(id) {
+      return ok(await sb.rpc('admin_ride_signups', { rid: id })).map((x) => ({ username: x.username, name: x.name, email: x.email, at: x.signed_up_at }));
+    },
+    async noteExport(what) { try { await sb.rpc('admin_note_export', { what }); } catch (e) { /* no és crític */ } },
+    // Missatge per correu a les persones apuntades (administració o qui organitza). Torna quantes el rebran.
+    async messageRide(id, subject, body) { return Number(ok(await sb.rpc('ride_message', { rid: id, subj: subject, msg: body }))) || 0; },
+    async adminLog(before = null, limit = 60) {
+      let q = sb.from('admin_log').select('id,at,actor_name,action,target_kind,target_id,target_label,detail').order('id', { ascending: false }).limit(limit);
+      if (before) q = q.lt('id', before);
+      return ok(await q).map((x) => ({ id: x.id, at: x.at, actor: x.actor_name, action: x.action, kind: x.target_kind, targetId: x.target_id, label: x.target_label, detail: x.detail || {} }));
+    },
+    async systemStatus() { return ok(await sb.rpc('admin_system_status')); },
     async adminDeleteUser(id) {
       const { error } = await sb.rpc('admin_delete_user', { target: id });
       if (error) { if (/target_admin|self_delete/.test(error.message)) throw new Error(error.message.match(/target_admin|self_delete/)[0]); throw error; }

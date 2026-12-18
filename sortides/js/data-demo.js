@@ -124,6 +124,23 @@ window.createDemoStore = function () {
     if (recent.some((c) => modNorm(c.text) === modNorm(text))) throw new Error('comment_duplicate');
   };
   const active = () => { const u = current(); return u && !u.blocked ? u : null; };
+  // Historial de l'administració (a la demo es desa al navegador, amb uns quants exemples inicials)
+  if (!S.log) {
+    const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+    S.log = [
+      { id: 1, at: ago(75), actor: 'martagravel', action: 'word_add', kind: 'word', label: 'casino online', detail: {} },
+      { id: 2, at: ago(50), actor: 'martagravel', action: 'block', kind: 'user', targetId: 'u4', label: 'pau_roca', detail: {} },
+      { id: 3, at: ago(28), actor: 'martagravel', action: 'collab_on', kind: 'ride', targetId: 'r3', label: 'Garrotxa volcànica', detail: {} },
+      { id: 4, at: ago(27), actor: 'martagravel', action: 'perks', kind: 'perks', targetId: 'r3', label: 'Garrotxa volcànica', detail: { op: 'on' } },
+      { id: 5, at: ago(6), actor: 'martagravel', action: 'hide', kind: 'ride', targetId: 'r2', label: 'Priorat entre vinyes i costers', detail: {} },
+      { id: 6, at: ago(2), actor: 'martagravel', action: 'message', kind: 'ride', targetId: 'r1', label: 'Gravel Osona i el Ter', detail: { subject: 'Canvi del punt de trobada', recipients: 2 } },
+    ];
+    S.outbox = [];
+  }
+  const logAdd = (action, kind, targetId, label, detail = {}) => {
+    const u = active(); if (!u || u.role !== 'admin') return;
+    S.log.push({ id: (S.log.reduce((m, x) => Math.max(m, x.id), 0) || 0) + 1, at: new Date().toISOString(), actor: u.username, action, kind, targetId, label: String(label || '').slice(0, 140), detail });
+  };
   const isAdmin = () => active()?.role === 'admin';
 
   const RESERVED = (u) => /(^|[._])(admin|administracio|administrador|moderador|moderacio|suport|oficial|staff|root)([._]|$)/.test(u) || u.replace(/[._]/g, '').includes('gravelcatalunya');
@@ -184,11 +201,13 @@ window.createDemoStore = function () {
     async pendingCount() { return isAdmin() ? S.rides.filter((r) => r.reviewStatus === 'pending').length : 0; },
     async reviewRide(id, approve, note) {
       if (!isAdmin()) deny('Només l’administració pot revisar sortides.');
-      const r = S.rides.find((x) => x.id === id); r.reviewStatus = approve ? 'published' : 'rejected'; r.reviewNote = approve ? '' : note || ''; save(); return wait();
+      const r = S.rides.find((x) => x.id === id); r.reviewStatus = approve ? 'published' : 'rejected'; r.reviewNote = approve ? '' : note || '';
+      logAdd(approve ? 'approve' : 'reject', 'ride', id, r.title, !approve && note ? { note } : {}); save(); return wait();
     },
     async setHidden(id, hidden) {
       if (!isAdmin()) deny('Només l’administració pot canviar-ho.');
-      S.rides.find((x) => x.id === id).hidden = !!hidden; save(); return wait();
+      const r = S.rides.find((x) => x.id === id); if (!!r.hidden !== !!hidden) logAdd(hidden ? 'hide' : 'show', 'ride', id, r.title);
+      r.hidden = !!hidden; save(); return wait();
     },
     async trackView(id) {
       const r = S.rides.find((x) => x.id === id); if (!r || !isPublic(r) || isAdmin() || r.organizerId === active()?.id) return;
@@ -197,8 +216,8 @@ window.createDemoStore = function () {
     async rideViews(id) { return wait(viewsOf(id, true)); },
     async allViews() { return wait(Object.fromEntries(S.rides.map((r) => [r.id, viewsOf(r.id, false)]))); },
     async listWords() { return wait([...(S.words || [])].sort()); },
-    async addWord(w) { if (!isAdmin()) deny('No permès.'); const n = modNorm(w).trim(); if (n.length < 2) deny('Paraula massa curta.'); S.words = [...new Set([...(S.words || []), n])]; save(); return wait(); },
-    async removeWord(w) { if (!isAdmin()) deny('No permès.'); S.words = (S.words || []).filter((x) => x !== w); save(); return wait(); },
+    async addWord(w) { if (!isAdmin()) deny('No permès.'); const n = modNorm(w).trim(); if (n.length < 2) deny('Paraula massa curta.'); if (!(S.words || []).includes(n)) logAdd('word_add', 'word', null, n); S.words = [...new Set([...(S.words || []), n])]; save(); return wait(); },
+    async removeWord(w) { if (!isAdmin()) deny('No permès.'); logAdd('word_remove', 'word', null, w); S.words = (S.words || []).filter((x) => x !== w); save(); return wait(); },
     async getRide(key, loggedIn) {
       const r = S.rides.find((x) => x.slug === key || x.id === key) || S.rides.find((x) => (x.aliases || []).includes(key));
       if (!r || !canSee(r)) return wait(null);
@@ -261,6 +280,13 @@ window.createDemoStore = function () {
         fields.hidden = isAdmin() && typeof d.hidden === 'boolean' ? d.hidden : !!r.hidden;
         if (!isAdmin() && r.reviewStatus === 'rejected') fields.reviewStatus = 'pending';   // es torna a revisar
         const prev = { ...r }; Object.assign(r, fields);
+        if (isAdmin() && prev.organizerId !== u.id) {
+          const MAPF = { title: 'title', description: 'description', date: 'date', endDate: 'end_day', start: 'start_place', province: 'province', level: 'difficulty', track: 'track_url', image: 'image_path', trackData: 'track_points', extraTracks: 'extra_tracks', organizerId: 'organizer_id' };
+          const ch = Object.keys(MAPF).filter((k) => JSON.stringify(prev[k] ?? null) !== JSON.stringify(r[k] ?? null)).map((k) => MAPF[k]);
+          if (ch.length) logAdd('edit', 'ride', id, r.title, { fields: ch });
+          if (!!prev.hidden !== !!r.hidden) logAdd(r.hidden ? 'hide' : 'show', 'ride', id, r.title);
+          if (!!prev.collab !== !!r.collab) logAdd(r.collab ? 'collab_on' : 'collab_off', 'ride', id, r.title);
+        }
         if (slugText(prev.date, prev.endDate) !== slugText(r.date, r.endDate)) {   // han canviat els dies: identificador nou
           r.aliases = [...(prev.aliases || []), prev.slug];
           r.slug = slugOf(r.date, r.endDate, S.rides.filter((x) => x !== r).flatMap((x) => [x.slug, ...(x.aliases || [])]));
@@ -282,20 +308,27 @@ window.createDemoStore = function () {
     async savePerks(rideId, perks) {
       if (!isAdmin()) deny('Només l’administració pot configurar els avantatges.');
       const r = S.rides.find((x) => x.id === rideId); if (!r) deny('No permès.');
+      logAdd('perks', 'perks', rideId, r.title, { op: perks ? (r.perks ? 'edit' : 'on') : 'off' });
       if (perks) r.perks = JSON.parse(JSON.stringify(perks)); else delete r.perks;
       save(); return wait();
     },
     async setCollab(id, collab) {
       if (!isAdmin()) deny('Només l’administració pot canviar-ho.');
       const r = S.rides.find((x) => x.id === id); if (!r) deny('No permès.');
+      if (!!r.collab !== !!collab) logAdd(collab ? 'collab_on' : 'collab_off', 'ride', id, r.title);
       r.collab = !!collab; save(); return wait();
     },
     async setCancelled(id, cancelled, reason) {
       const u = active(), r = S.rides.find((x) => x.id === id);
       if (!u || !(isAdmin() || r.organizerId === u.id)) deny('No permès.');
+      if (!!r.cancelled !== !!cancelled) logAdd(cancelled ? 'cancel' : 'uncancel', 'ride', id, r.title, cancelled && reason ? { reason } : {});
       r.cancelled = cancelled; r.cancelReason = cancelled ? reason || '' : ''; save(); return wait();
     },
-    async deleteRide(id) { if (!isAdmin()) deny('Només l’administració pot esborrar sortides.'); S.rides = S.rides.filter((r) => r.id !== id); save(); return wait(); },
+    async deleteRide(id) {
+      if (!isAdmin()) deny('Només l’administració pot esborrar sortides.');
+      const r = S.rides.find((x) => x.id === id); if (r) logAdd('delete', 'ride', null, r.title, { date: r.date, organizer: nameOf(r.organizerId) || null });
+      S.rides = S.rides.filter((x) => x.id !== id); save(); return wait();
+    },
     async join(rideId, userId) {
       const r = S.rides.find((x) => x.id === rideId);
       if (!active() || new Date(r.date) < new Date() || r.cancelled) deny('No t’hi pots apuntar.');
@@ -316,24 +349,61 @@ window.createDemoStore = function () {
     },
     async deleteComment(id) {
       const me = active(); if (!me) deny('No permès.');
+      S.rides.forEach((r) => r.comments.forEach((c) => { if (c.id === id && c.userId !== me.id && me.role === 'admin') logAdd('comment_delete', 'comment', r.id, r.title, { author: nameOf(c.userId), text: String(c.text).slice(0, 200) }); }));
       S.rides.forEach((r) => { r.comments = r.comments.filter((c) => c.id !== id || !(me.role === 'admin' || c.userId === me.id)); }); save(); return wait();
     },
     async adminUsers() {
       if (!isAdmin()) deny('Només per a l’administració.');
-      return wait(S.users.map((u) => ({ ...u, rides: S.rides.filter((r) => r.organizerId === u.id).length })).sort((a, b) => a.username.localeCompare(b.username)));
+      const sinceOf = { u1: '2024-03-12T10:00:00Z', u2: '2025-05-02T18:20:00Z', u3: '2026-11-28T09:10:00Z', u4: '2025-09-14T20:45:00Z' };
+      return wait(S.users.map((u) => ({ ...u, rides: S.rides.filter((r) => r.organizerId === u.id).length, signups: S.rides.filter((r) => r.participants.includes(u.id)).length,
+        since: u.since || sinceOf[u.id] || new Date(Date.now() - 3 * 864e5).toISOString(), lastSignIn: u.id === S.session ? new Date().toISOString() : new Date(Date.now() - (u.id.charCodeAt(1) % 9 + 1) * 864e5).toISOString() }))
+        .sort((a, b) => a.username.localeCompare(b.username)));
+    },
+    async adminRides() { if (!isAdmin()) deny('No permès.'); return wait(S.rides.filter((r) => (r.reviewStatus || 'published') === 'published').map(mapRide).sort((a, b) => new Date(b.date) - new Date(a.date))); },
+    async adminRideSignups(id) {
+      if (!isAdmin()) deny('Només per a l’administració.');
+      const r = S.rides.find((x) => x.id === id); logAdd('export', 'ride', id, r.title, { what: 'inscrits' }); save();
+      return wait(r.participants.map((p, i) => { const u = S.users.find((x) => x.id === p) || {}; return { username: u.username || '', name: u.name || '', email: u.email || '', at: new Date(Date.now() - (i + 2) * 864e5).toISOString() }; }));
+    },
+    async noteExport(what) { logAdd('export', 'export', null, what); save(); },
+    async messageRide(id, subject, body) {
+      const u = active(), r = S.rides.find((x) => x.id === id);
+      if (!u || !r || !(isAdmin() || r.organizerId === u.id)) deny('No permès.');
+      subject = String(subject || '').replace(/[\u0000-\u001f]+/g, ' ').trim(); body = String(body || '').trim();
+      if (subject.length < 3 || subject.length > 100 || body.length < 5 || body.length > 2000) throw new Error('message_length');
+      const recent = new Set(S.outbox.filter((m) => m.ride === id && Date.now() - new Date(m.at) < 864e5).map((m) => m.mid));
+      if (recent.size >= (isAdmin() ? 10 : 3)) throw new Error('message_rate');
+      if (!isAdmin()) checkComment(subject + ' ' + body, '-');
+      const to = r.participants.filter((p) => p !== u.id && !S.users.find((x) => x.id === p)?.blocked);
+      const mid = uid(); to.forEach((p) => S.outbox.push({ mid, ride: id, to: p, at: new Date().toISOString() }));
+      logAdd('message', 'ride', id, r.title, { subject, recipients: to.length }); save(); return wait(to.length);
+    },
+    async adminLog(before = null, limit = 60) {
+      if (!isAdmin()) deny('No permès.');
+      return wait(S.log.filter((x) => !before || x.id < before).sort((a, b) => b.id - a.id).slice(0, limit).map((x) => ({ ...x })));
+    },
+    async systemStatus() {
+      if (!isAdmin()) deny('No permès.');
+      const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+      const today = S.outbox.filter((m) => new Date(m.at) >= day0).length;
+      const h = (n) => new Date(Date.now() - n * 36e5).toISOString();
+      return wait({ cap: 280, sent_today: 23 + today, skipped_today: 1, pending: 0, failed: 0, sent_7d: 142 + today, last_sent: h(0.3), oldest_pending: null, errors: [],
+        last_backup: h(52), backup_partial: null, pages_changed: h(5), pages_done: h(4.9), db_bytes: 38.4e6, storage_bytes: 212e6,
+        cron: { status: 'succeeded', at: h(0.12), message: '1 row' } });
     },
     async adminDeleteUser(id) {
       if (!isAdmin()) deny('No permès.');
       if (id === S.session) throw new Error('self_delete');
       const u = S.users.find((x) => x.id === id); if (u.role === 'admin') throw new Error('target_admin');
       S.rides.forEach((r) => { r.participants = r.participants.filter((p) => p !== id); r.comments = r.comments.filter((c) => c.userId !== id); if (r.organizerId === id) r.organizerId = null; });
+      logAdd('user_delete', 'user', id, u.username);
       S.users = S.users.filter((x) => x.id !== id); save(); return wait();
     },
     async adminSetUser(id, patch) {
       if (!isAdmin() || id === S.session) deny('No permès.');
       const u = S.users.find((x) => x.id === id);
-      if (patch.role) u.role = patch.role;
-      if (typeof patch.blocked === 'boolean') u.blocked = patch.blocked;
+      if (patch.role && patch.role !== u.role) { logAdd('role', 'user', id, u.username, { from: u.role, to: patch.role }); u.role = patch.role; }
+      if (typeof patch.blocked === 'boolean' && patch.blocked !== !!u.blocked) { logAdd(patch.blocked ? 'block' : 'unblock', 'user', id, u.username); u.blocked = patch.blocked; }
       save(); return wait();
     },
   };

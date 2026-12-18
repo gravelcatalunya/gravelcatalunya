@@ -83,6 +83,8 @@ function errText(e) {
   if (e?.code === '42501' || /row-level security|permission|permís|No permès/i.test(m)) return 'No tens permís per fer això.';
   if (m === 'username_taken' || /profiles_username_key|duplicate key/i.test(m)) return 'Aquest nom d’usuari ja existeix. Prova’n un altre.';
   if (/rate_limited/.test(m)) return 'Massa accions seguides. Espera un minut i torna-ho a provar.';
+  if (/message_length/.test(m)) return 'L’assumpte ha de tenir entre 3 i 100 caràcters i el missatge, entre 5 i 2.000.';
+  if (/message_rate/.test(m)) return 'Ja s’han enviat massa missatges d’aquesta sortida en les últimes 24 hores. Torna-ho a provar demà.';
   if (/username_reserved/.test(m)) return 'Aquest nom d’usuari està reservat. Prova’n un altre.';
   if (m === 'target_admin') return 'No es pot esborrar una persona administradora. Primer treu-li el rol.';
   if (m === 'self_delete') return 'El teu propi compte l’has d’esborrar des de «El meu compte».';
@@ -374,7 +376,7 @@ async function detail(id, my) {
           ${r.start ? `<div><dt>Punt de sortida</dt><dd>${esc(r.start)}<br><a href="${esc(mapsLink(r.start))}" target="_blank" rel="noopener">Obre a Google Maps</a></dd>
             ${CFG.EMBED_MAP ? `<iframe class="map-embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa del punt de sortida" src="${esc(mapsEmbed(r.start))}"></iframe>` : ''}</div>` : ''}
         </dl>
-        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn ghost small" id="collabRide">${r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions'}</button><button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
+        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${r.count > (joined ? 1 : 0) ? '<button class="btn ghost small" id="msgRide">Escriu a les persones apuntades</button>' : ''}${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn ghost small" id="collabRide">${r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions'}</button><button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
         </div>
       </aside>
       <div class="dmain">
@@ -449,6 +451,7 @@ async function detail(id, my) {
   $('#icsRide')?.addEventListener('click', () => { downloadText(icsFor(r), 'text/calendar;charset=utf-8', `${rideKey(r)}.ics`); toast('Obre el fitxer per afegir la sortida al calendari.'); });
   $('#gpxRide')?.addEventListener('click', () => downloadGpx(r));
   $('#cancelRide')?.addEventListener('click', () => openCancel(r));
+  $('#msgRide')?.addEventListener('click', () => openMessage(r, joined));
   $('#uncancel')?.addEventListener('click', async (e) => {
     if (!await confirmDlg('La sortida tornarà a estar activa i la gent s’hi podrà tornar a apuntar.', 'Reactiva la sortida')) return;
     try { await store.setCancelled(r.id, false, ''); toast('Sortida reactivada.'); route(true); } catch (err) { toast(errText(err)); }
@@ -828,7 +831,20 @@ function modRow(r, kind) {
       ${kind === 'pending' ? `<button class="btn small" data-approve="${esc(r.id)}">Aprova</button><button class="btn ghost small" data-reject="${esc(r.id)}">Rebutja</button>` : ''}
       ${kind === 'hidden' ? `<button class="btn small" data-show="${esc(r.id)}">Mostra-la</button>` : ''}</div></li>`;
 }
+function statsCsv(st) {
+  const mName = (k) => { const [y, m] = k.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; };
+  const per = st.period === 'all' ? 'tot' : st.period;
+  const rows = [['Per mes'], ['Mes', 'Sortides', 'Inscripcions', 'Persones diferents', 'Altes noves'],
+    ...st.months.map((r) => [mName(r.month), r.rides, r.signups, r.people, r.newUsers]), [],
+    ['Per any'], ['Any', 'Sortides', 'Inscripcions', 'Persones diferents', 'Altes noves'],
+    ...(st.years || []).map((r) => [r.year, r.rides, r.signups, r.people, r.newUsers]), [],
+    ['Per província'], ['Província', 'Sortides', 'Inscripcions'], ...st.provinces.map((x) => [x.province, x.rides, x.signups]), [],
+    ['Qui organitza més'], ['Usuari', 'Sortides', 'Inscripcions'], ...st.organizers.map((x) => [x.username, x.rides, x.signups])];
+  csvDownload(`estadistiques-${per}.csv`, [`Estadístiques Gravel Catalunya (${per === 'tot' ? 'des del principi' : per === '12m' ? 'últims 12 mesos' : 'any ' + per})`], rows);
+  store.noteExport('estadistiques');
+}
 function wireStats() {
+  $('#stCsv')?.addEventListener('click', () => { if (lastStats) statsCsv(lastStats); });
   $('#stPeriod')?.addEventListener('change', async (e) => {
     statsPeriod = e.target.value; e.target.disabled = true;
     try {
@@ -881,7 +897,7 @@ function wireWords() {
 }
 /* ---------------- Administració: pantalla d’inici amb icones ----------------
    #administracio mostra les icones (com la pantalla d’inici d’un mòbil) i cada icona
-   obre el seu apartat: #administracio-moderacio, -sortides, -usuaris, -estadistiques, -filtre. */
+   obre el seu apartat: #administracio-moderacio, -sortides, -usuaris, -estadistiques, -filtre, -historial, -estat. */
 const ADM_ICONS = {
   moderacio: '<path d="M12 3l8 3v6c0 4.4-3.4 8.3-8 9-4.6-.7-8-4.6-8-9V6l8-3z"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/>',
   sortides: '<circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l-1.5-3H6.5M14 6h2.5l-1.5 3"/>',
@@ -894,6 +910,9 @@ const ADM_ICONS = {
   km: '<path d="M4 19c3-1 4-5 7-5s3 4 6 4 3-3 3-3"/><circle cx="6.5" cy="8" r="2.5"/><path d="M6.5 10.5V14"/>',
   altes: '<circle cx="10" cy="8.5" r="3.4"/><path d="M3.5 20c.7-3.6 3.2-5.5 6.5-5.5 1.6 0 3 .4 4.1 1.2M18 13v6M15 16h6"/>',
   anul: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
+  historial: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
+  estat: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
 };
 const KPI_ICON = { sortides: 'sortides', inscripcions: 'inscripcions', km: 'km', altes: 'altes', anul: 'anul' };
@@ -904,8 +923,8 @@ function admHead(title, sub) {
 async function admin(my, sec = '') {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
   // Pantalla d’inici: ginys amb les xifres clau i la graella d’icones
-  const [users, rides, mod, views, words] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
-    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => [])]);
+  const [users, rides, mod, views, words, status] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
+    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null)]);
   if (my !== seq) return;
   const pending = mod.filter((r) => r.reviewStatus === 'pending').length;
   const hidden = mod.filter((r) => r.hidden).length;
@@ -916,14 +935,21 @@ async function admin(my, sec = '') {
   const short = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(n));
   // Cada icona porta una rodona amb la seva xifra: vermella si cal fer alguna cosa, del color del club si és informativa
   const app = (k, label, href, o = {}) => `<a class="adm-app" href="${href}"${ADM_SECS[k] ? ` data-sec="${k}" aria-expanded="false" aria-controls="admPanel"` : ''}${o.ext ? ' target="_blank" rel="noopener"' : ''}${o.title ? ` title="${esc(o.title)}"` : ''}>
-      <span class="adm-ico ico-${k}">${admIcon(k)}${o.n ? `<span class="adm-badge${o.alert ? ' alert' : ''}" aria-hidden="true">${short(o.n)}</span>` : ''}</span>
+      <span class="adm-ico ico-${k}">${admIcon(k)}${o.n ? `<span class="adm-badge${o.alert ? ' alert' : ''}" aria-hidden="true">${short(o.n)}</span>` : o.ok ? '<span class="adm-badge ok" aria-hidden="true">✓</span>' : ''}</span>
       <span class="adm-lab">${label}</span>${o.title ? `<span class="sr">${esc(o.title)}</span>` : ''}</a>`;
   const nUsers = users.length, nBlocked = users.filter((x) => x.blocked).length;
+  const issues = status ? statusChecks(status).filter((c) => c.st !== 'ok').length : 0;
   const social = upcoming.filter((r) => !r.collab).length, collabs = upcoming.filter((r) => r.collab).length;
   $('#app').innerHTML = `<div class="wrap">
     <section class="adm-home" aria-label="Administració">
       <div class="adm-hello"><span>${hello}, ${esc(ME.username)}</span><h1>Administració</h1>
-        <p class="adm-sum">${pending ? `<a href="#administracio-moderacio" class="adm-alert">${pending} sortida${pending > 1 ? 'es pendents' : ' pendent'} de revisió</a>` : 'Tot revisat ✓'}${hidden ? ` · ${hidden} amagada${hidden > 1 ? 'es' : ''}` : ''}</p></div>
+        <p class="adm-sum">${pending ? `<a href="#administracio-moderacio" class="adm-alert">${pending} sortida${pending > 1 ? 'es pendents' : ' pendent'} de revisió</a>` : 'Tot revisat ✓'}${hidden ? ` · ${hidden} amagada${hidden > 1 ? 'es' : ''}` : ''}${issues ? ` · <a href="#administracio-estat" class="adm-alert">${issues} avís${issues > 1 ? 'os' : ''} a Estat</a>` : ''}</p></div>
+      <div class="adm-search" role="search">
+        <span class="adm-search-ico" aria-hidden="true">${admIcon('cerca')}</span>
+        <input id="admQ" type="search" placeholder="Cerca persones o sortides…" autocomplete="off" spellcheck="false" maxlength="60"
+          aria-label="Cerca persones o sortides" aria-controls="admQR" aria-expanded="false">
+        <div id="admQR" class="adm-qr" hidden></div>
+      </div>
       <nav class="adm-grid" aria-label="Apartats d’administració">
         ${app('moderacio', 'Moderació', '#administracio-moderacio', { n: pending + hidden, alert: pending > 0, title: `${pending} pendents de revisió i ${hidden} amagades` })}
         ${app('sortides', 'Sortides', '#administracio-sortides', { n: social, title: `${social} sortides socials previstes` })}
@@ -931,6 +957,8 @@ async function admin(my, sec = '') {
         ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
         ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
         ${app('colaboracions', 'Col·laboracions', '#colaboracions', { n: collabs, title: `${collabs} col·laboracions previstes` })}
+        ${app('historial', 'Historial', '#administracio-historial', { title: 'Qui ha fet cada canvi d’administració, i quan' })}
+        ${app('estat', 'Estat', '#administracio-estat', status ? { n: issues, alert: issues > 0, ok: !issues, title: issues ? `${issues} aspecte${issues > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament' } : { title: 'Estat del sistema' })}
         ${app('proposa', 'Nova sortida', '#proposa')}
         ${app('web', 'Web del club', 'https://www.gravelcatalunya.com/', { ext: true })}
       </nav>
@@ -943,6 +971,7 @@ async function admin(my, sec = '') {
     if (admOpen === k) { history.pushState(null, '', '#administracio'); lastHref = location.href; closeAdmSection(); }
     else { history.pushState(null, '', '#administracio-' + k); lastHref = location.href; openAdmSection(k, my, true); }
   });
+  wireAdminSearch(users);
   if (sec && ADM_SECS[sec]) await openAdmSection(sec, my, false);
 }
 
@@ -1004,58 +1033,386 @@ async function admWords(my, box) {
   $('.words').open = true;
   wireWords();
 }
+/* ---------- Eines comunes del panell ---------- */
+const normTxt = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const dateShort = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`; };
+const timeShort = (iso) => { const d = new Date(iso); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function relTime(iso) {
+  if (!iso) return '';
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return 'ara mateix';
+  if (s < 3600) return `fa ${Math.round(s / 60)} min`;
+  if (s < 86400) return `fa ${Math.round(s / 3600)} h`;
+  const d = Math.round(s / 86400);
+  return d === 1 ? 'ahir' : d < 60 ? `fa ${d} dies` : `el ${dateShort(iso)}`;
+}
+const fmtBytes = (b) => (b >= 1e9 ? `${fmtNum(b / 1e9, 1)} GB` : b >= 1e6 ? `${fmtNum(b / 1e6, b < 1e7 ? 1 : 0)} MB` : `${fmtNum(Math.max(0, b) / 1e3)} kB`);
+// CSV que Excel obre bé en català (separador «;» i BOM). Els valors que comencen per = + - @ es neutralitzen
+// perquè el full de càlcul no els executi com a fórmules.
+function csvDownload(name, header, rows) {
+  const cell = (v) => {
+    let t = v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return /[";\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const text = '\ufeff' + [header, ...rows].map((r) => (r.length ? r.map(cell).join(';') : '')).join('\r\n');
+  downloadText(text, 'text/csv;charset=utf-8', name);
+}
+
+/* ---------- Cerca general (a dalt del panell) ---------- */
+let admRidesCache = null;   // es carrega en començar a cercar
+function wireAdminSearch(users) {
+  const inp = $('#admQ'), box = $('#admQR'); if (!inp) return;
+  admRidesCache = null;
+  let t;
+  const close = () => { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); };
+  const hl = (txt, q) => { const i = normTxt(txt).indexOf(q); return i < 0 ? esc(txt) : `${esc(txt.slice(0, i))}<mark>${esc(txt.slice(i, i + q.length))}</mark>${esc(txt.slice(i + q.length))}`; };
+  async function run() {
+    const raw = inp.value.trim(), q = normTxt(raw);
+    if (q.length < 2) { close(); return; }
+    if (!admRidesCache) admRidesCache = store.adminRides().catch(() => []);
+    const rides = await admRidesCache;
+    if (normTxt(inp.value.trim()) !== q) return;
+    const us = users.filter((u) => [u.username, u.name, u.email].some((f) => normTxt(f).includes(q)));
+    const rs = rides.filter((r) => [r.title, orgName(r), r.province, r.start, cardWhen(r)].some((f) => normTxt(f).includes(q)))
+      .sort((a, b) => (isUpcoming(b) - isUpcoming(a)) || (isUpcoming(a) ? ts(a) - ts(b) : ts(b) - ts(a)));
+    box.innerHTML = (us.length || rs.length) ? `
+      ${us.length ? `<p class="qr-h">Persones <span>${us.length}</span></p><ul>${us.slice(0, 5).map((u) => `<li><a href="#administracio-usuaris" data-uq="${esc(u.username)}">
+        <span class="aav sm" aria-hidden="true">${esc((u.username || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="qr-t"><b>${hl(u.username, q)}</b><small>${hl(u.name || '', q)} · ${hl(u.email || '', q)}</small></span>${u.blocked ? '<span class="st blocked">Bloquejat</span>' : ''}</a></li>`).join('')}</ul>
+        ${us.length > 5 ? `<a class="qr-more" href="#administracio-usuaris" data-uq="${esc(raw)}">Veure les ${us.length} persones</a>` : ''}` : ''}
+      ${rs.length ? `<p class="qr-h">Sortides <span>${rs.length}</span></p><ul>${rs.slice(0, 6).map((r) => `<li><a href="#sortida-${esc(rideKey(r))}">
+        <span class="dchip sm${r.endDate ? ' multi' : ''}" aria-hidden="true">${chipHTML(r)}</span>
+        <span class="qr-t"><b>${hl(r.title, q)}</b><small>${esc(cardWhen(r))} · ${hl(orgName(r), q)} · ${hl(r.province, q)}</small></span>${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : !isUpcoming(r) ? '<span class="st past">Feta</span>' : ''}</a></li>`).join('')}</ul>
+        ${rs.length > 6 ? `<a class="qr-more" href="#administracio-sortides" data-rq="${esc(raw)}">Veure les ${rs.length} sortides</a>` : ''}` : ''}`
+      : `<p class="qr-none">Cap persona ni sortida coincideix amb «${esc(raw)}».</p>`;
+    box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+  }
+  inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 140); });
+  inp.addEventListener('focus', () => { if (inp.value.trim().length >= 2) run(); });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { inp.value = ''; close(); }
+    if (e.key === 'ArrowDown' && !box.hidden) { e.preventDefault(); box.querySelector('a')?.focus(); }
+    if (e.key === 'Enter') { e.preventDefault(); box.querySelector('a')?.click(); }
+  });
+  box.addEventListener('keydown', (e) => {
+    const links = [...box.querySelectorAll('a')], i = links.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); links[Math.min(links.length - 1, i + 1)]?.focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); (i <= 0 ? inp : links[i - 1]).focus(); }
+    if (e.key === 'Escape') { close(); inp.focus(); }
+  });
+  box.addEventListener('click', (e) => {
+    const a = e.target.closest('a'); if (!a) return;
+    if (a.dataset.uq != null || a.dataset.rq != null) {
+      e.preventDefault();
+      if (a.dataset.uq != null) { adminQuery = a.dataset.uq; usersFilter = 'tots'; }
+      if (a.dataset.rq != null) { ridesQuery = a.dataset.rq; ridesFilter = 'totes'; }
+      close(); inp.value = '';
+      const sec = a.dataset.uq != null ? 'usuaris' : 'sortides';
+      history.pushState(null, '', '#administracio-' + sec); lastHref = location.href;
+      openAdmSection(sec, seq, true);
+    }
+  });
+  if (!wireAdminSearch.doc) {
+    wireAdminSearch.doc = true;
+    document.addEventListener('click', (e) => { if (!e.target.closest('.adm-search')) { const b = $('#admQR'); if (b) b.hidden = true; $('#admQ')?.setAttribute('aria-expanded', 'false'); } });
+  }
+}
+
+/* ---------- Usuaris ---------- */
+let usersFilter = 'tots';
+const USER_FILTERS = [
+  ['tots', 'Totes', () => true],
+  ['admin', 'Administració', (u) => u.role === 'admin'],
+  ['bloquejats', 'Bloquejades', (u) => u.blocked],
+  ['noves', 'Altes dels últims 30 dies', (u) => u.since && Date.now() - new Date(u.since) < 30 * 864e5],
+  ['inactives', 'Sense cap sortida', (u) => !u.signups && !u.rides],
+];
 async function admUsers(my, box) {
   const users = await store.adminUsers();
   if (my !== seq) return;
-  const q = adminQuery.toLowerCase();
-  const shown = users.filter((x) => !q || [x.username, x.name, x.email].some((f) => (f || '').toLowerCase().includes(q)));
-  box.innerHTML = `${admHead('Usuaris', `${fmtNum(users.length)} persones registrades · ${(() => { const n = users.filter((x) => x.blocked).length; return n === 1 ? '1 bloquejada' : `${n} bloquejades`; })()} · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
-    <input class="search" id="uq" type="search" placeholder="Cerca per usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca usuaris">
-    <ul class="alist" aria-label="Persones registrades">
-      ${shown.map((x) => `<li class="acard${x.blocked ? ' is-blocked' : ''}">
+  const nb = users.filter((x) => x.blocked).length;
+  box.innerHTML = `${admHead('Usuaris', `${fmtNum(users.length)} persones registrades · ${nb === 1 ? '1 bloquejada' : `${nb} bloquejades`} · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
+    <div class="adm-tools">
+      <input class="search" id="uq" type="search" placeholder="Cerca per usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca usuaris">
+      <button type="button" class="btn ghost small" id="uCsv">${admIcon('inscripcions')}Descarrega CSV</button>
+    </div>
+    <div class="chips adm-chips" role="group" aria-label="Filtra les persones">${USER_FILTERS.map(([k, l, f]) => `<button type="button" class="chip" data-uf="${k}" aria-pressed="${usersFilter === k}">${l} <span>${users.filter(f).length}</span></button>`).join('')}</div>
+    <p class="adm-count" id="uCount" aria-live="polite"></p>
+    <ul class="alist" id="uList" aria-label="Persones registrades"></ul>`;
+  const shown = () => {
+    const q = normTxt(adminQuery), f = (USER_FILTERS.find((x) => x[0] === usersFilter) || USER_FILTERS[0])[2];
+    return users.filter((x) => f(x) && (!q || [x.username, x.name, x.email].some((v) => normTxt(v).includes(q))));
+  };
+  const draw = () => {
+    const list = shown();
+    $('#uCount').textContent = list.length === users.length ? '' : `${list.length} de ${users.length} persones`;
+    $('#uList').innerHTML = list.map((x) => `<li class="acard${x.blocked ? ' is-blocked' : ''}">
         <span class="aav" aria-hidden="true">${esc((x.username || '?').slice(0, 1).toUpperCase())}</span>
         <div class="ainfo"><a href="#perfil-${esc(x.username)}" class="aname">${esc(x.username)}</a>${x.id === ME.id ? ' <span class="muted">(tu)</span>' : ''}
-          <span>${esc(x.name)}</span><span class="amail">${esc(x.email)}</span></div>
-        <div class="ameta">${x.blocked ? '<span class="st blocked">Bloquejat</span>' : '<span class="st">Actiu</span>'}<span class="muted">${x.rides} sortid${x.rides === 1 ? 'a' : 'es'}</span></div>
+          <span>${esc(x.name)}</span><span class="amail">${esc(x.email)}</span>
+          <span class="adates">Alta ${esc(dateShort(x.since))}${x.lastSignIn ? ` · última entrada ${esc(relTime(x.lastSignIn))}` : ''}</span></div>
+        <div class="ameta">${x.blocked ? '<span class="st blocked">Bloquejat</span>' : x.role === 'admin' ? '<span class="st">Administració</span>' : '<span class="st">Actiu</span>'}
+          <span class="muted">${x.signups} inscripci${x.signups === 1 ? 'ó' : 'ons'}</span><span class="muted">${x.rides} organitzad${x.rides === 1 ? 'a' : 'es'}</span></div>
         <div class="aacts">
           <label class="arole"><span class="sr">Rol de ${esc(x.username)}</span><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''}><option value="user" ${x.role === 'user' ? 'selected' : ''}>Usuari registrat</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></label>
           ${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button><button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}
-        </div></li>`).join('') || '<li class="muted">Cap usuari coincideix amb la cerca.</li>'}
-    </ul>`;
-  let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
-  $$('[data-role]').forEach((sel) => sel.addEventListener('change', async () => {
-    try { await store.adminSetUser(sel.dataset.role, { role: sel.value }); toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
-  }));
-  $$('[data-block]').forEach((b) => b.addEventListener('click', async () => {
-    const blocked = b.dataset.blocked === 'true';
-    if (!blocked && !await confirmDlg(`Vols bloquejar ${b.dataset.name}? Podrà consultar sortides, però no apuntar-s’hi, comentar ni proposar-ne.`, 'Bloqueja')) return;
-    try { await store.adminSetUser(b.dataset.block, { blocked: !blocked }); toast(blocked ? 'Compte desbloquejat.' : 'Compte bloquejat.'); route(true); } catch (err) { toast(errText(err)); }
-  }));
-  $$('[data-deluser]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.admin === 'true') { toast('Abans d’esborrar-la, treu-li el rol d’administració.'); return; }
-    openDeleteUser(b.dataset.deluser, b.dataset.name);
-  }));
-  if (adminQuery) { const i = $('#uq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+        </div></li>`).join('') || '<li class="muted adm-empty">Cap persona coincideix amb la cerca o el filtre.</li>';
+  };
+  draw();
+  let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(draw, 150); });
+  box.querySelector('.adm-chips').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-uf]'); if (!c) return;
+    usersFilter = c.dataset.uf; $$('[data-uf]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c))); draw();
+  });
+  $('#uCsv').addEventListener('click', async () => {
+    const list = shown(); if (!list.length) { toast('No hi ha cap persona a la llista.'); return; }
+    if (!await confirmDlg(`Descarregaràs ${list.length} persones amb el nom i el correu. Són dades personals: guarda el fitxer en un lloc segur i esborra’l quan ja no el necessitis.`, 'Descarrega')) return;
+    csvDownload(`usuaris-${new Date().toISOString().slice(0, 10)}.csv`, ['Usuari', 'Nom i cognoms', 'Correu', 'Rol', 'Estat', 'Alta', 'Última entrada', 'Inscripcions', 'Sortides organitzades'],
+      list.map((x) => [x.username, x.name, x.email, x.role === 'admin' ? 'Administració' : 'Usuari registrat', x.blocked ? 'Bloquejat' : 'Actiu', dateShort(x.since), x.lastSignIn ? dateShort(x.lastSignIn) : '', x.signups, x.rides]));
+    store.noteExport('usuaris');
+  });
+  const list = $('#uList');
+  list.addEventListener('change', async (e) => {
+    const sel = e.target.closest('[data-role]'); if (!sel) return;
+    try { await store.adminSetUser(sel.dataset.role, { role: sel.value }); const u = users.find((x) => x.id === sel.dataset.role); if (u) u.role = sel.value; toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
+  });
+  list.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-block]');
+    if (b) {
+      const blocked = b.dataset.blocked === 'true';
+      if (!blocked && !await confirmDlg(`Vols bloquejar ${b.dataset.name}? Podrà consultar sortides, però no apuntar-s’hi, comentar ni proposar-ne.`, 'Bloqueja')) return;
+      try { await store.adminSetUser(b.dataset.block, { blocked: !blocked }); toast(blocked ? 'Compte desbloquejat.' : 'Compte bloquejat.'); route(true); } catch (err) { toast(errText(err)); }
+      return;
+    }
+    const d = e.target.closest('[data-deluser]');
+    if (d) {
+      if (d.dataset.admin === 'true') { toast('Abans d’esborrar-la, treu-li el rol d’administració.'); return; }
+      openDeleteUser(d.dataset.deluser, d.dataset.name);
+    }
+  });
+  if (adminQuery && matchMedia('(pointer:fine)').matches) { const i = $('#uq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
+
+/* ---------- Sortides ---------- */
+let ridesFilter = 'previstes', ridesQuery = '';
+const RIDE_FILTERS = [
+  ['previstes', 'Previstes', (r) => isUpcoming(r) && !r.cancelled],
+  ['passades', 'Fetes', (r) => !isUpcoming(r) && !r.cancelled],
+  ['anullades', 'Anul·lades', (r) => r.cancelled],
+  ['collab', 'Col·laboracions', (r) => r.collab],
+  ['totes', 'Totes', () => true],
+];
 async function admRides(my, box) {
-  const [rides, views] = await Promise.all([store.listRides(), store.allViews().catch(() => ({}))]);
+  const [rides, views] = await Promise.all([store.adminRides(), store.allViews().catch(() => ({}))]);
   if (my !== seq) return;
-  const upcoming = rides.filter(isUpcoming);
-  box.innerHTML = `${admHead('Sortides', `${upcoming.length} previstes · ${upcoming.reduce((n, r) => n + r.count, 0)} inscripcions a sortides previstes`)}
-    <ul class="alist" aria-label="Sortides">
-      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => `<li class="acard ride${isUpcoming(r) ? '' : ' is-past'}">
+  const upcoming = rides.filter((r) => isUpcoming(r) && !r.cancelled);
+  let limit = 40;
+  box.innerHTML = `${admHead('Sortides', `${upcoming.length} previstes · ${fmtNum(upcoming.reduce((n, r) => n + r.count, 0))} inscripcions a sortides previstes · ${fmtNum(rides.length)} en total`)}
+    <div class="adm-tools"><input class="search" id="rq" type="search" placeholder="Cerca per títol, organització o província" value="${esc(ridesQuery)}" aria-label="Cerca sortides"></div>
+    <div class="chips adm-chips" role="group" aria-label="Filtra les sortides">${RIDE_FILTERS.map(([k, l, f]) => `<button type="button" class="chip" data-rf="${k}" aria-pressed="${ridesFilter === k}">${l} <span>${rides.filter(f).length}</span></button>`).join('')}</div>
+    <p class="adm-count" id="rCount" aria-live="polite"></p>
+    <ul class="alist" id="rList" aria-label="Sortides"></ul>
+    <p class="muted adm-foot">Les sortides pendents de revisió són a Moderació. Les amagades surten aquí amb l’etiqueta «Amagada».</p>`;
+  const shown = () => {
+    const q = normTxt(ridesQuery), f = (RIDE_FILTERS.find((x) => x[0] === ridesFilter) || RIDE_FILTERS[0])[2];
+    const list = rides.filter((r) => f(r) && (!q || [r.title, orgName(r), r.province, r.start].some((v) => normTxt(v).includes(q))));
+    // Les previstes, de la més propera a la més llunyana; la resta, de la més recent a la més antiga
+    return ridesFilter === 'previstes' ? list.sort((a, b) => ts(a) - ts(b)) : list.sort((a, b) => ts(b) - ts(a));
+  };
+  const draw = () => {
+    const list = shown();
+    $('#rCount').textContent = `${list.length} sortid${list.length === 1 ? 'a' : 'es'}`;
+    $('#rList').innerHTML = list.slice(0, limit).map((r) => `<li class="acard ride${isUpcoming(r) ? '' : ' is-past'}">
         <span class="dchip${r.endDate ? ' multi' : ''}">${chipHTML(r)}</span>
         <div class="ainfo"><a href="#sortida-${esc(rideKey(r))}" class="aname">${esc(r.title)}</a>
           <span>${esc(cardWhen(r))}</span><span class="muted">Organitza ${esc(orgName(r))} · ${esc(r.province)}</span></div>
-        <div class="ameta">${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : ''}${r.collab ? '<span class="st">Col·laboració</span>' : ''}
+        <div class="ameta">${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : ''}${r.hidden ? '<span class="st blocked">Amagada</span>' : ''}${r.collab ? '<span class="st">Col·laboració</span>' : ''}
           <span title="Inscripcions">👥 ${r.count}</span><span title="Visites (${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies)">👁 ${fmtNum(views[r.id]?.total || 0)}</span></div>
-        <div class="aacts"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a><button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></div></li>`).join('') || '<li class="muted">Encara no hi ha sortides.</li>'}
-    </ul>
-    <p class="muted" style="margin-top:12px">Les sortides pendents de revisió i les amagades són a Moderació.</p>`;
-  $$('[data-del]').forEach((b) => b.addEventListener('click', () => deleteRide(rides.find((r) => r.id === b.dataset.del))));
+        <div class="aacts"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a>
+          ${r.count ? `<button class="btn ghost small" data-msg="${esc(r.id)}">Missatge</button><button class="btn ghost small" data-csv="${esc(r.id)}">Inscrits CSV</button>` : ''}
+          <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></div></li>`).join('') || '<li class="muted adm-empty">Cap sortida coincideix amb la cerca o el filtre.</li>';
+    if (list.length > limit) $('#rList').insertAdjacentHTML('beforeend', `<li class="adm-more"><button type="button" class="btn ghost small" id="rMore">Mostra’n ${Math.min(40, list.length - limit)} més (de ${list.length - limit})</button></li>`);
+  };
+  draw();
+  let qt; $('#rq').addEventListener('input', (e) => { ridesQuery = e.target.value; limit = 40; clearTimeout(qt); qt = setTimeout(draw, 150); });
+  box.querySelector('.adm-chips').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-rf]'); if (!c) return;
+    ridesFilter = c.dataset.rf; limit = 40; $$('[data-rf]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c))); draw();
+  });
+  $('#rList').addEventListener('click', async (e) => {
+    if (e.target.closest('#rMore')) { limit += 40; draw(); return; }
+    const find = (id) => rides.find((r) => r.id === id);
+    const d = e.target.closest('[data-del]'); if (d) { deleteRide(find(d.dataset.del)); return; }
+    const m = e.target.closest('[data-msg]'); if (m) { openMessage(find(m.dataset.msg)); return; }
+    const c = e.target.closest('[data-csv]');
+    if (c) {
+      const r = find(c.dataset.csv);
+      await busy(c, async () => {
+        try {
+          const list = await store.adminRideSignups(r.id);
+          csvDownload(`inscrits-${rideKey(r)}.csv`, ['Usuari', 'Nom i cognoms', 'Correu', 'Data d’inscripció'], list.map((x) => [x.username, x.name, x.email, `${dateShort(x.at)} ${timeShort(x.at)}`]));
+          toast('Llista descarregada. Conté dades personals: guarda-la en un lloc segur.');
+        } catch (err) { toast(errText(err)); }
+      });
+    }
+  });
 }
 
-const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords };
+/* ---------- Missatge a les persones apuntades ---------- */
+function openMessage(r, alreadyIn = false) {
+  const n = Math.max(0, r.count - (alreadyIn ? 1 : 0));
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button><h2>Envia un missatge</h2>
+    <p><b>${esc(r.title)}</b> · ${esc(cardWhen(r))}<br>Ho rebran per correu ${alreadyIn ? `les ${n} persones apuntades (tu no)` : `fins a ${n} persones apuntades`}.</p>
+    <form id="msgF" novalidate>
+      <div class="field"><label for="msgS">Assumpte</label><input type="text" id="msgS" maxlength="100" required placeholder="Canvi del punt de trobada"></div>
+      <div class="field"><label for="msgB">Missatge</label><textarea id="msgB" maxlength="2000" required style="min-height:140px" placeholder="Hola! Quedem a les 8:30 a l’aparcament de l’estació en lloc de la plaça…"></textarea>
+        <span class="hint" id="msgN">0 / 2.000</span></div>
+      <p class="hint">S’envia en els propers minuts. Per respondre, la gent pot escriure un comentari a la fitxa. Màxim 3 missatges per sortida cada 24 hores.</p>
+      <p class="err" id="lErr" hidden></p><div class="row" style="justify-content:flex-end"><button class="btn" type="submit">Envia el missatge</button></div></form></div>`;
+  if (!dlg.open) dlg.showModal();
+  $('#dlgX').addEventListener('click', () => dlg.close());
+  $('#msgB').addEventListener('input', (e) => { $('#msgN').textContent = `${fmtNum(e.target.value.length)} / 2.000`; });
+  $('#msgF').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const subj = $('#msgS').value.trim(), body = $('#msgB').value.trim();
+    if (subj.length < 3) { showLErr('Escriu un assumpte (mínim 3 caràcters).'); $('#msgS').focus(); return; }
+    if (body.length < 5) { showLErr('Escriu el missatge.'); $('#msgB').focus(); return; }
+    busy(e.submitter, async () => {
+      try {
+        const sent = await store.messageRide(r.id, subj, body); dlg.close();
+        toast(sent ? `Missatge enviat a la cua: el rebran ${sent} persones en els propers minuts.` : 'No hi ha ningú més apuntat: no s’ha enviat cap correu.');
+      } catch (err) {
+        const m = String(err?.message || '');
+        showLErr(/comment_blocked/.test(m) ? 'El missatge conté paraules que no estan permeses. Revisa’l, si us plau.'
+          : /comment_spam/.test(m) ? 'El missatge té massa enllaços (com a màxim 2).' : errText(err));
+      }
+    });
+  });
+  $('#msgS').focus();
+}
+
+/* ---------- Historial ---------- */
+const LOG_FIELDS = { title: 'títol', description: 'descripció', date: 'data', end_day: 'data final', start_place: 'punt de sortida', province: 'província', difficulty: 'dificultat',
+  track_url: 'enllaç del track', track_soon: 'track', image_path: 'imatge', track_points: 'track', extra_tracks: 'tracks addicionals', organizer_id: 'organització' };
+const LOG_GROUPS = [['tot', 'Tot'], ['ride', 'Sortides'], ['user', 'Persones'], ['comment', 'Comentaris i filtre'], ['message', 'Missatges i descàrregues']];
+const logGroup = (e) => (e.action === 'message' || e.action === 'export' ? 'message' : e.kind === 'perks' ? 'ride' : e.kind === 'word' ? 'comment' : e.kind);
+function logText(e) {
+  const d = e.detail || {};
+  const ride = () => (e.targetId && e.action !== 'delete' ? `<a href="#sortida-${esc(e.targetId)}">«${esc(e.label)}»</a>` : `«${esc(e.label)}»`);
+  const user = () => (e.action !== 'user_delete' ? `<a href="#perfil-${esc(e.label)}">${esc(e.label)}</a>` : `<b>${esc(e.label)}</b>`);
+  const extra = (t) => (t ? `<q>${esc(t)}</q>` : '');
+  switch (e.action) {
+    case 'approve': return `ha aprovat ${ride()}`;
+    case 'reject': return `ha rebutjat ${ride()}${d.note ? ` ${extra('Motiu: ' + d.note)}` : ''}`;
+    case 'hide': return `ha amagat ${ride()}`;
+    case 'show': return `ha tornat a mostrar ${ride()}`;
+    case 'collab_on': return `ha passat ${ride()} a Col·laboracions`;
+    case 'collab_off': return `ha tornat ${ride()} a Sortides socials`;
+    case 'cancel': return `ha anul·lat ${ride()}${d.reason ? ` ${extra('Motiu: ' + d.reason)}` : ''}`;
+    case 'uncancel': return `ha reactivat ${ride()}`;
+    case 'edit': return `ha editat ${ride()}${Array.isArray(d.fields) && d.fields.length ? ` <span class="lg-f">(${esc([...new Set(d.fields.map((f) => LOG_FIELDS[f] || f))].join(', '))})</span>` : ''}`;
+    case 'delete': return `ha esborrat la sortida ${ride()}${d.organizer ? ` de ${esc(d.organizer)}` : ''}`;
+    case 'perks': return `ha ${d.op === 'off' ? 'desactivat' : d.op === 'on' ? 'activat' : 'editat'} els avantatges de ${ride()}`;
+    case 'role': return `ha canviat el rol de ${user()} a <b>${d.to === 'admin' ? 'Administració' : 'Usuari registrat'}</b>`;
+    case 'block': return `ha bloquejat ${user()}`;
+    case 'unblock': return `ha desbloquejat ${user()}`;
+    case 'user_delete': return `ha esborrat el compte de ${user()}`;
+    case 'comment_delete': return `ha esborrat un comentari de <b>${esc(d.author || '?')}</b> a ${ride()}${d.text ? ` ${extra(d.text)}` : ''}`;
+    case 'word_add': return `ha afegit <b>${esc(e.label)}</b> al filtre de comentaris`;
+    case 'word_remove': return `ha tret <b>${esc(e.label)}</b> del filtre de comentaris`;
+    case 'message': return `ha enviat un missatge a ${fmtNum(d.recipients || 0)} persones de ${ride()}${d.subject ? ` ${extra(d.subject)}` : ''}`;
+    case 'export': return e.kind === 'ride' ? `ha descarregat la llista d’inscrits de ${ride()}` : (e.label === 'usuaris' ? 'ha descarregat la llista d’usuaris' : 'ha descarregat les estadístiques');
+    default: return esc(e.action);
+  }
+}
+let logFilter = 'tot';
+async function admHistory(my, box) {
+  let items = await store.adminLog(null, 80).catch(() => null);
+  if (my !== seq) return;
+  if (!items) { box.innerHTML = `${admHead('Historial', '')}<div class="empty">No s’ha pogut carregar l’historial. Comprova que s’ha executat la migració del panell (migracio-panell.sql).</div>`; return; }
+  let more = items.length === 80;
+  box.innerHTML = `${admHead('Historial', 'Qui ha fet cada canvi d’administració, i quan. Es guarda dos anys i no es pot modificar.')}
+    <div class="chips adm-chips" role="group" aria-label="Filtra l’historial">${LOG_GROUPS.map(([k, l]) => `<button type="button" class="chip" data-lf="${k}" aria-pressed="${logFilter === k}">${l}</button>`).join('')}</div>
+    <div id="logList"></div>`;
+  const dayName = (iso) => { const d = new Date(iso), t = new Date(); t.setHours(0, 0, 0, 0); const diff = Math.round((t - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+    return diff === 0 ? 'Avui' : diff === 1 ? 'Ahir' : `${WDL[d.getDay()]} ${d.getDate()} ${/^[aeiou]/.test(MONTHS[d.getMonth()]) ? 'd’' : 'de '}${MONTHS[d.getMonth()]}${d.getFullYear() !== t.getFullYear() ? ' de ' + d.getFullYear() : ''}`; };
+  const draw = () => {
+    const list = items.filter((e) => logFilter === 'tot' || logGroup(e) === logFilter);
+    let last = '', html = '';
+    list.forEach((e) => {
+      const day = dayName(e.at);
+      if (day !== last) { html += `${last ? '</ol>' : ''}<h3 class="lg-day">${esc(day)}</h3><ol class="loglist">`; last = day; }
+      html += `<li class="lg lg-${logGroup(e)}"><span class="lg-dot" aria-hidden="true"></span><time datetime="${esc(e.at)}">${timeShort(e.at)}</time>
+        <p><b>${esc(e.actor || 'Administració')}</b> ${logText(e)}</p></li>`;
+    });
+    html += last ? '</ol>' : `<p class="muted adm-empty">${items.length ? 'No hi ha cap acció d’aquest tipus a les últimes carregades.' : 'Encara no hi ha cap acció registrada. A partir d’ara, cada canvi de l’administració quedarà anotat aquí.'}</p>`;
+    if (more) html += '<p class="adm-more"><button type="button" class="btn ghost small" id="logMore">Carrega’n més</button></p>';
+    $('#logList').innerHTML = html;
+  };
+  draw();
+  box.querySelector('.adm-chips').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-lf]'); if (!c) return;
+    logFilter = c.dataset.lf; $$('[data-lf]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c))); draw();
+  });
+  $('#logList').addEventListener('click', async (e) => {
+    const b = e.target.closest('#logMore'); if (!b) return;
+    await busy(b, async () => {
+      try { const next = await store.adminLog(items[items.length - 1].id, 80); items = items.concat(next); more = next.length === 80; draw(); } catch (err) { toast(errText(err)); }
+    });
+  });
+}
+
+/* ---------- Estat del sistema ---------- */
+const HOUR = 36e5;
+function statusChecks(s) {
+  const age = (iso) => (iso ? Date.now() - new Date(iso) : Infinity);
+  const cap = s.cap || 280, sent = Number(s.sent_today) || 0, pct = Math.min(100, Math.round((sent / cap) * 100));
+  const out = [];
+  out.push({ k: 'mail', t: 'Correus enviats avui', st: sent >= cap ? 'bad' : pct >= 80 ? 'warn' : 'ok', big: `${fmtNum(sent)} <small>de ${fmtNum(cap)}</small>`, bar: pct,
+    sub: `${fmtNum(s.sent_7d || 0)} els últims 7 dies${s.last_sent ? ` · últim ${relTime(s.last_sent)}` : ''}${sent >= cap ? '. S’ha arribat al límit diari: la resta s’enviaran demà.' : ''}` });
+  const waiting = age(s.oldest_pending);
+  out.push({ k: 'queue', t: 'Correus a la cua', st: s.pending && waiting > 2 * HOUR ? 'warn' : 'ok', big: fmtNum(s.pending || 0),
+    sub: s.pending ? `El més antic és del ${dateShort(s.oldest_pending)} a les ${timeShort(s.oldest_pending)}` : 'No n’hi ha cap pendent' });
+  out.push({ k: 'fail', t: 'Correus que han fallat', st: s.failed ? 'bad' : (s.errors || []).length ? 'warn' : 'ok', big: fmtNum(s.failed || 0),
+    sub: s.failed ? 'Últims 7 dies, després de 3 intents. Mira’n el motiu a sota.' : (s.errors || []).length ? 'Hi ha hagut errors puntuals que s’han tornat a provar.' : 'Cap error els últims 7 dies' });
+  const c = s.cron;
+  out.push({ k: 'cron', t: 'Avisos automàtics', st: !c ? 'warn' : c.status === 'failed' || age(c.at) > HOUR ? 'bad' : 'ok', big: !c ? '—' : c.status === 'failed' ? 'Error' : 'En marxa',
+    sub: !c ? 'No s’ha pogut consultar la tasca programada (gravel-avisos).' : `Última execució ${relTime(c.at)}${c.status === 'failed' && c.message ? ` · ${c.message}` : ''}` });
+  const partial = s.backup_partial && s.last_backup && new Date(s.backup_partial) >= new Date(s.last_backup);
+  out.push({ k: 'backup', t: 'Còpia de seguretat', st: !s.last_backup ? 'warn' : age(s.last_backup) > 8 * 24 * HOUR ? 'bad' : partial ? 'warn' : 'ok',
+    big: s.last_backup ? (relTime(s.last_backup).charAt(0).toUpperCase() + relTime(s.last_backup).slice(1)) : '—',
+    sub: !s.last_backup ? 'Encara no hi ha dades. Puja el copia.sh nou al repositori de còpies.' : `${dateShort(s.last_backup)} a les ${timeShort(s.last_backup)}${partial ? ' · alguns fitxers no s’han pogut copiar' : age(s.last_backup) > 8 * 24 * HOUR ? ' · fa més d’una setmana: revisa l’acció de GitHub' : ''}` });
+  const pagesOk = !s.pages_changed || (s.pages_done && new Date(s.pages_done) >= new Date(s.pages_changed));
+  out.push({ k: 'pages', t: 'Pàgines per compartir', st: pagesOk || age(s.pages_changed) < HOUR ? 'ok' : 'warn', big: pagesOk ? 'Al dia' : 'Pendents',
+    sub: pagesOk ? (s.pages_done ? `Última actualització ${relTime(s.pages_done)}` : '') : `Hi ha canvis de ${relTime(s.pages_changed)} que encara no s’han publicat` });
+  const dbPct = Math.round(((s.db_bytes || 0) / 500e6) * 100);
+  out.push({ k: 'db', t: 'Base de dades', st: dbPct >= 90 ? 'bad' : dbPct >= 75 ? 'warn' : 'ok', big: `${fmtBytes(s.db_bytes || 0)} <small>de 500 MB</small>`, bar: Math.min(100, dbPct), sub: 'Límit del pla gratuït de Supabase' });
+  if (s.storage_bytes != null) {
+    const stPct = Math.round((s.storage_bytes / 1e9) * 100);
+    out.push({ k: 'files', t: 'Imatges i GPX', st: stPct >= 90 ? 'bad' : stPct >= 75 ? 'warn' : 'ok', big: `${fmtBytes(s.storage_bytes)} <small>d’1 GB</small>`, bar: Math.min(100, stPct), sub: 'Límit del pla gratuït de Supabase' });
+  }
+  return out;
+}
+const ST_LABEL = { ok: 'Correcte', warn: 'Cal revisar-ho', bad: 'Problema' };
+async function admStatus(my, box) {
+  const s = await store.systemStatus().catch(() => null);
+  if (my !== seq) return;
+  if (!s) { box.innerHTML = `${admHead('Estat', '')}<div class="empty">No s’ha pogut carregar l’estat. Comprova que s’ha executat la migració del panell (migracio-panell.sql).</div>`; return; }
+  const checks = statusChecks(s), bad = checks.filter((c) => c.st !== 'ok').length;
+  box.innerHTML = `${admHead('Estat', bad ? `${bad} aspecte${bad > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament')}
+    <div class="adm-tools end"><span class="muted">Consultat ${timeShort(new Date().toISOString())}</span><button type="button" class="btn ghost small" id="stRefresh">Actualitza</button></div>
+    <div class="sys-grid">${checks.map((c) => `<div class="sys sys-${c.st}">
+      <p class="sys-t">${esc(c.t)}<span class="sys-st"><span aria-hidden="true">${c.st === 'ok' ? '✓' : c.st === 'warn' ? '!' : '✕'}</span>${ST_LABEL[c.st]}</span></p>
+      <p class="sys-big">${c.big}</p>${c.bar != null ? `<span class="sys-bar" role="img" aria-label="${c.bar}% utilitzat"><span style="width:${c.bar}%"></span></span>` : ''}
+      <p class="sys-sub">${esc(c.sub)}</p></div>`).join('')}</div>
+    ${(s.errors || []).length ? `<h3 class="lg-day">Últims errors d’enviament</h3><ul class="sys-errs">${s.errors.map((x) => `<li><time>${esc(dateShort(x.at))} ${esc(timeShort(x.at))}</time><span>${esc(x.kind)} · intent ${x.attempts}</span><code>${esc(x.error)}</code></li>`).join('')}</ul>
+      <p class="muted adm-foot">Si l’error parla d’autenticació o d’IP, revisa la clau de l’API de Brevo als secrets de la funció «avisos» i que el bloqueig per IP estigui desactivat.</p>` : ''}`;
+  $('#stRefresh').addEventListener('click', () => openAdmSection('estat', seq, false));
+}
+
+const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, estat: admStatus };
 
 /* ---------------- Perfil ---------------- */
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString('ca', { maximumFractionDigits: d });
@@ -1129,8 +1486,10 @@ function spark(vals) {
   const pts = vals.map((v, i) => `${(i * st).toFixed(1)},${(h - 2 - (v / max) * (h - 4)).toFixed(1)}`).join(' ');
   return `<svg class="kpi-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
 }
+let lastStats = null;
 function statsHTML(st) {
   if (!st) return '';
+  lastStats = st;
   const t = st.totals || {};
   const per = st.period || '12m';
   const years = (st.available || []).map(Number);
@@ -1150,6 +1509,7 @@ function statsHTML(st) {
   const medal = (i) => (i < 3 ? `<span class="medal m${i + 1}" aria-label="${i + 1}a posició">${i + 1}</span>` : `<span class="medal">${i + 1}</span>`);
   return `<section class="adm-stats" id="admStats">
     <div class="st-head"><h2 class="section-title">Estadístiques</h2>
+      <button type="button" class="btn ghost small" id="stCsv">Descarrega CSV</button>
       <label class="st-period"><span class="sr">Període</span><select id="stPeriod">${opts.map(([v, l]) => `<option value="${v}"${v === per ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
     ${DEMO ? '<p class="muted st-demo">Mode demostració: els mesos sense sortides mostren xifres d’exemple.</p>' : ''}
     <div class="kpis">
@@ -1201,7 +1561,7 @@ function legalHTML() {
     ${sec(3, 'Per a què les fem servir', `<p>Fem servir les dades només per gestionar el teu compte, organitzar les sortides de la comunitat (inscripcions, comentaris i propostes) i enviar-te correus relacionats amb el servei:</p>
     <ul>
       <li>Els del compte: confirmació del registre i recuperació de la contrasenya.</li>
-      <li>Els de les sortides on t’apuntes: si s’anul·len o canvien de data, i un recordatori el dia abans.</li>
+      <li>Els de les sortides on t’apuntes: si s’anul·len o canvien de data, un recordatori el dia abans i els missatges que qui organitza o l’administració enviïn a les persones apuntades.</li>
       <li>Només si els actives a «El meu compte»: comentaris a les sortides que organitzes i sortides noves a les províncies que triïs.</li>
     </ul>
     <p>No les fem servir per a publicitat. A partir de les sortides que fas, calculem els quilòmetres acumulats que surten al teu perfil.</p>`)}
@@ -1210,7 +1570,7 @@ function legalHTML() {
       <li><strong>Qualsevol visitant</strong> veu el nom d’usuari de qui organitza cada sortida i quantes persones s’hi han apuntat.</li>
       <li><strong>Les persones registrades</strong> veuen, a més, el nom d’usuari de qui s’apunta a cada sortida, els comentaris amb el seu autor i el perfil de cada persona: les sortides fetes i previstes, els quilòmetres i el desnivell acumulats i les sortides organitzades.</li>
       <li><strong>Quan comparteixes una sortida</strong>, l’enllaç mostra el títol, la data, el punt de sortida i la imatge, però cap dada de les persones inscrites.</li>
-      <li><strong>El teu nom i cognoms i el teu correu</strong> no es mostren mai públicament. Només els veu l’administració de la comunitat, per gestionar els comptes.</li>
+      <li><strong>El teu nom i cognoms i el teu correu</strong> no es mostren mai públicament. Només els veu l’administració de la comunitat, per gestionar els comptes i, quan cal, per preparar la llista d’inscrits d’una sortida (per exemple, per a l’assegurança). Cada descàrrega d’aquesta llista queda registrada.</li>
     </ul>`)}
     ${sec(6, 'Durant quant de temps les guardem', `<p>Guardem les dades mentre el teu compte existeixi. Quan l’esborres, se suprimeixen de manera definitiva el compte, el nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen al calendari sense el teu nom. Les còpies de seguretat del proveïdor de la base de dades s’eliminen automàticament al cap d’un temps limitat.</p>`)}
     ${sec(7, 'Qui ens ajuda a prestar el servei', `<p>No cedim les dades a ningú. Per fer funcionar l’app fem servir aquests proveïdors, que només hi accedeixen per prestar-nos el servei:</p>
