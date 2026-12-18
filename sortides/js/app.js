@@ -891,16 +891,11 @@ const ADM_ICONS = {
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
 };
 function admIcon(k) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${ADM_ICONS[k]}</svg>`; }
-function admBack(title, sub) {
-  return `<div class="adm-top"><a class="adm-back" href="#administracio">‹ Administració</a><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>`;
+function admHead(title, sub) {
+  return `<div class="adm-ph"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div><button type="button" class="adm-close" data-admclose aria-label="Tanca ${esc(title)}">×</button></div>`;
 }
 async function admin(my, sec = '') {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
-  if (sec === 'moderacio') return admModeration(my);
-  if (sec === 'sortides') return admRides(my);
-  if (sec === 'usuaris') return admUsers(my);
-  if (sec === 'estadistiques') return admStatsPage(my);
-  if (sec === 'filtre') return admWords(my);
   // Pantalla d’inici: ginys amb les xifres clau i la graella d’icones
   const [users, rides, mod, views, words] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
     store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => [])]);
@@ -913,7 +908,7 @@ async function admin(my, sec = '') {
   const hello = hour < 6 ? 'Bona nit' : hour < 14 ? 'Bon dia' : hour < 21 ? 'Bona tarda' : 'Bona nit';
   const short = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1).replace('.', ',')}k` : String(n));
   // Cada icona porta una rodona amb la seva xifra: vermella si cal fer alguna cosa, del color del club si és informativa
-  const app = (k, label, href, o = {}) => `<a class="adm-app" href="${href}"${o.ext ? ' target="_blank" rel="noopener"' : ''}${o.title ? ` title="${esc(o.title)}"` : ''}>
+  const app = (k, label, href, o = {}) => `<a class="adm-app" href="${href}"${ADM_SECS[k] ? ` data-sec="${k}" aria-expanded="false" aria-controls="admPanel"` : ''}${o.ext ? ' target="_blank" rel="noopener"' : ''}${o.title ? ` title="${esc(o.title)}"` : ''}>
       <span class="adm-ico ico-${k}">${admIcon(k)}${o.n ? `<span class="adm-badge${o.alert ? ' alert' : ''}" aria-hidden="true">${short(o.n)}</span>` : ''}</span>
       <span class="adm-lab">${label}</span>${o.title ? `<span class="sr">${esc(o.title)}</span>` : ''}</a>`;
   const nUsers = users.length, nBlocked = users.filter((x) => x.blocked).length;
@@ -934,32 +929,79 @@ async function admin(my, sec = '') {
       </nav>
       <p class="adm-legend"><span class="adm-badge alert" aria-hidden="true">!</span> feina pendent <span class="sep">·</span> <span class="adm-badge" aria-hidden="true">#</span> quantitat: usuaris, sortides previstes, visites de la setmana…</p>
     </section></div>`;
+  $('.adm-grid').addEventListener('click', (e) => {
+    const a = e.target.closest('[data-sec]'); if (!a) return;
+    e.preventDefault();
+    const k = a.dataset.sec;
+    if (admOpen === k) { history.pushState(null, '', '#administracio'); lastHref = location.href; closeAdmSection(); }
+    else { history.pushState(null, '', '#administracio-' + k); lastHref = location.href; openAdmSection(k, my, true); }
+  });
+  if (sec && ADM_SECS[sec]) await openAdmSection(sec, my, false);
 }
-async function admModeration(my) {
+
+/* Desplegable d’un apartat: s’obre just sota la fila de la icona, amb una pestanya que hi apunta */
+let admOpen = null;
+function closeAdmSection() {
+  admOpen = null;
+  $('.adm-panel')?.remove();
+  $$('.adm-app[data-sec]').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-expanded', 'false'); });
+  $('.adm-grid')?.classList.remove('has-open');
+}
+function placeAdmPanel() {
+  const grid = $('.adm-grid'), panel = $('.adm-panel'); if (!grid || !panel || !admOpen) return;
+  const icon = grid.querySelector(`[data-sec="${admOpen}"]`); if (!icon) return;
+  const items = [...grid.querySelectorAll('.adm-app')];
+  let last = icon; items.forEach((it) => { if (it.offsetTop === icon.offsetTop) last = it; });
+  if (last.nextElementSibling !== panel) last.after(panel);
+  panel.style.setProperty('--notch', `${icon.offsetLeft + icon.offsetWidth / 2 - panel.offsetLeft}px`);
+}
+let admResizeT;
+window.addEventListener('resize', () => { clearTimeout(admResizeT); admResizeT = setTimeout(placeAdmPanel, 120); });
+async function openAdmSection(sec, my, animate) {
+  const grid = $('.adm-grid'); if (!grid) return;
+  $('.adm-panel')?.remove();
+  admOpen = sec;
+  $$('.adm-app[data-sec]').forEach((x) => { const on = x.dataset.sec === sec; x.classList.toggle('on', on); x.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+  grid.classList.add('has-open');
+  const panel = document.createElement('section');
+  panel.className = 'adm-panel' + (animate ? ' anim' : ''); panel.id = 'admPanel';
+  panel.innerHTML = '<div class="adm-panel-in"><div class="loading">Carregant…</div></div>';
+  grid.appendChild(panel);
+  placeAdmPanel();
+  const box = panel.querySelector('.adm-panel-in');
+  await ADM_SECS[sec](my, box);
+  if (my !== seq || admOpen !== sec) return;
+  box.addEventListener('click', (e) => { if (e.target.closest('[data-admclose]')) { history.pushState(null, '', '#administracio'); lastHref = location.href; closeAdmSection(); } });
+  if (animate) {
+    const r = panel.getBoundingClientRect();
+    if (r.top < 70 || r.top > window.innerHeight * 0.7) window.scrollBy({ top: r.top - 90, behavior: 'smooth' });
+  }
+}
+async function admModeration(my, box) {
   const mod = await store.moderation().catch(() => []);
   if (my !== seq) return;
-  $('#app').innerHTML = `<div class="wrap adm-page">${admBack('Moderació', 'Sortides pendents de revisió, rebutjades i amagades.')}${moderationHTML(mod)}</div>`;
+  box.innerHTML = `${admHead('Moderació', 'Sortides pendents de revisió, rebutjades i amagades.')}${moderationHTML(mod)}`;
   wireModeration(mod);
 }
-async function admStatsPage(my) {
+async function admStatsPage(my, box) {
   const stats = await store.adminStats(statsPeriod).catch(() => null);
   if (my !== seq) return;
-  $('#app').innerHTML = `<div class="wrap adm-page">${admBack('Estadístiques', 'Sortides, inscripcions i persones de tot l’historial.')}${statsHTML(stats) || '<div class="empty">No s’han pogut carregar les estadístiques.</div>'}</div>`;
+  box.innerHTML = `${admHead('Estadístiques', 'Sortides, inscripcions i persones de tot l’historial.')}${statsHTML(stats) || '<div class="empty">No s’han pogut carregar les estadístiques.</div>'}`;
   wireStats();
 }
-async function admWords(my) {
+async function admWords(my, box) {
   const words = await store.listWords().catch(() => []);
   if (my !== seq) return;
-  $('#app').innerHTML = `<div class="wrap adm-page">${admBack('Filtre de comentaris')}${wordsHTML(words)}</div>`;
+  box.innerHTML = `${admHead('Filtre de comentaris', 'Paraules i expressions que no es poden publicar als comentaris.')}${wordsHTML(words)}`;
   $('.words').open = true;
   wireWords();
 }
-async function admUsers(my) {
+async function admUsers(my, box) {
   const users = await store.adminUsers();
   if (my !== seq) return;
   const q = adminQuery.toLowerCase();
   const shown = users.filter((x) => !q || [x.username, x.name, x.email].some((f) => (f || '').toLowerCase().includes(q)));
-  $('#app').innerHTML = `<div class="wrap adm-page">${admBack('Usuaris', `${fmtNum(users.length)} persones registrades · ${users.filter((x) => x.blocked).length} bloquejades · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
+  box.innerHTML = `${admHead('Usuaris', `${fmtNum(users.length)} persones registrades · ${(() => { const n = users.filter((x) => x.blocked).length; return n === 1 ? '1 bloquejada' : `${n} bloquejades`; })()} · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
     <input class="search" id="uq" type="search" placeholder="Cerca per usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca usuaris">
     <div class="tablewrap"><table><thead><tr><th>Usuari</th><th>Nom i cognoms</th><th>Correu</th><th>Rol</th><th>Estat</th><th>Sortides</th><th></th></tr></thead><tbody>
       ${shown.map((x) => `<tr><td><b>${esc(x.username)}</b>${x.id === ME.id ? ' (tu)' : ''}</td><td>${esc(x.name)}</td><td>${esc(x.email)}</td>
@@ -967,7 +1009,7 @@ async function admUsers(my) {
         <td>${x.blocked ? '<span class="st blocked">Bloquejat</span>' : '<span class="st">Actiu</span>'}</td>
         <td>${x.rides}</td>
         <td class="acts-cell">${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button> <button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}</td></tr>`).join('') || '<tr><td colspan="7">Cap usuari coincideix amb la cerca.</td></tr>'}
-    </tbody></table></div></div>`;
+    </tbody></table></div>`;
   let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
   $$('[data-role]').forEach((sel) => sel.addEventListener('change', async () => {
     try { await store.adminSetUser(sel.dataset.role, { role: sel.value }); toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
@@ -983,18 +1025,20 @@ async function admUsers(my) {
   }));
   if (adminQuery) { const i = $('#uq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
 }
-async function admRides(my) {
+async function admRides(my, box) {
   const [rides, views] = await Promise.all([store.listRides(), store.allViews().catch(() => ({}))]);
   if (my !== seq) return;
   const upcoming = rides.filter(isUpcoming);
-  $('#app').innerHTML = `<div class="wrap adm-page">${admBack('Sortides', `${upcoming.length} previstes · ${upcoming.reduce((n, r) => n + r.count, 0)} inscripcions a sortides previstes`)}
+  box.innerHTML = `${admHead('Sortides', `${upcoming.length} previstes · ${upcoming.reduce((n, r) => n + r.count, 0)} inscripcions a sortides previstes`)}
     <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th title="Visites a la fitxa">Visites</th><th></th></tr></thead><tbody>
       ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}${r.collab ? ' <span class="st">Col·laboració</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td><td title="${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies">${fmtNum(views[r.id]?.total || 0)}</td>
         <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="6">Encara no hi ha sortides.</td></tr>'}
     </tbody></table></div>
-    <p class="muted" style="margin-top:12px">Les sortides pendents de revisió i les amagades són a Moderació.</p></div>`;
+    <p class="muted" style="margin-top:12px">Les sortides pendents de revisió i les amagades són a Moderació.</p>`;
   $$('[data-del]').forEach((b) => b.addEventListener('click', () => deleteRide(rides.find((r) => r.id === b.dataset.del))));
 }
+
+const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords };
 
 /* ---------------- Perfil ---------------- */
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString('ca', { maximumFractionDigits: d });

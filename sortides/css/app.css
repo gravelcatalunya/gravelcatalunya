@@ -729,3 +729,31 @@ nav.main a{white-space:nowrap}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .adm-grid{background:rgba(30,34,44,.6);border-color:rgba(255,255,255,.08)}
   :root:not([data-theme="light"]) .adm-badge{box-shadow:0 0 0 2px #1E222C}}
 :root[data-theme="dark"] .adm-grid{background:rgba(30,34,44,.6);border-color:rgba(255,255,255,.08)}
+
+/* Desplegable de cada apartat, sota la fila de la seva icona */
+.adm-grid{position:relative}
+.adm-grid.has-open .adm-app:not(.on) .adm-ico{opacity:.55;filter:saturate(.7)}
+.adm-grid.has-open .adm-app:not(.on):hover .adm-ico{opacity:1;filter:none}
+.adm-app.on .adm-ico{transform:translateY(-3px) scale(1.06);box-shadow:0 0 0 3px #fff,0 0 0 6px var(--brand),0 12px 24px rgba(10,14,23,.25)}
+.adm-app.on .adm-lab{font-weight:800}
+.adm-panel{grid-column:1/-1;justify-self:stretch;position:relative;margin:4px 0 2px;--notch:50%}
+.adm-panel::before{content:'';position:absolute;top:-9px;left:calc(var(--notch) - 11px);width:22px;height:22px;background:var(--surface);
+  border-left:1px solid var(--line);border-top:1px solid var(--line);transform:rotate(45deg);border-radius:4px 0 0 0;z-index:1}
+.adm-panel-in{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:clamp(16px,2.6vw,26px);
+  box-shadow:0 16px 40px rgba(10,14,23,.12);text-align:left;min-width:0}
+.adm-panel.anim .adm-panel-in{animation:admDrop .32s cubic-bezier(.2,.8,.2,1)}
+.adm-panel.anim::before{animation:admFade .32s ease}
+@keyframes admDrop{from{opacity:0;transform:translateY(-10px) scaleY(.96);transform-origin:top;clip-path:inset(0 0 100% 0 round 24px)}to{opacity:1;transform:none;clip-path:inset(0 0 0 0 round 24px)}}
+@keyframes admFade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.adm-panel.anim .adm-panel-in,.adm-panel.anim::before{animation:none}}
+.adm-ph{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
+.adm-ph h2{margin:0;font:900 italic clamp(1.3rem,3vw,1.7rem)/1.05 var(--display);text-transform:uppercase}
+.adm-ph p{margin:4px 0 0;color:var(--muted);font-size:.92rem}
+.adm-close{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-size:1.3rem;line-height:1;cursor:pointer}
+.adm-close:hover{border-color:var(--brand);color:var(--brand-text)}
+.adm-panel .modpanel{border:0;box-shadow:none;padding:0;margin:0;background:none}
+.adm-panel .mp-head h2,.adm-panel .st-head .section-title{display:none}
+.adm-panel .st-head{justify-content:flex-end;margin-top:-6px}
+.adm-panel .words{margin:0;border:0;padding:0;background:none}
+.adm-panel .words summary{display:none}
+.adm-panel .adm-stats .stats{margin-top:8px}
