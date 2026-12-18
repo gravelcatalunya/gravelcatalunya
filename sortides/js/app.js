@@ -183,10 +183,16 @@ function rideCard(r, past = false) {
       <div class="foot"><span>${blaze(r.level)}</span>${thumbOf(r)}</div>
     </div></a>`;
 }
+let ridesEarly = null;
 async function home(my) {
   // Si la consulta falla, la portada es mostra igualment amb un avís al calendari
   let rides = [], loadErr = null;
-  try { rides = await store.listRides(); } catch (e) { loadErr = e; }
+  try {
+    const early = ridesEarly; ridesEarly = null;
+    const x = early && await early;
+    // Només s’aprofita si és de fa poc (la primera pàgina que s’obre)
+    if (x && Date.now() - x.t < 30000) { if (x.e) throw x.e; rides = x.v; } else rides = await store.listRides();
+  } catch (e) { loadErr = e; }
   if (my !== seq) return;
   const pass = (r) => (!filt.prov || r.province === filt.prov) && (filt.lev === '' || String(r.level) === filt.lev);
   const upAll = rides.filter(isUpcoming).sort((a, b) => ts(a) - ts(b));
@@ -209,7 +215,7 @@ async function home(my) {
       ${cta ? `<div class="ctas">${cta}</div>` : ''}
     </section>
     ${next ? `<a class="feature" href="#sortida-${esc(rideKey(next))}">
-      <div class="pic"><img src="${esc(safeImg(next.image))}" alt="" width="800" height="400"></div>
+      <div class="pic"><img src="${esc(safeImg(next.image))}" alt="" width="800" height="400" fetchpriority="high" decoding="async"></div>
       <div class="body">
         <span class="pill">Propera sortida</span>
         <h2>${esc(next.title)}</h2>
@@ -709,7 +715,7 @@ function statsHTML(st) {
 }
 
 /* ---------------- Privacitat ---------------- */
-const PRIVACY_UPDATED = '17 de desembre de 2026';
+const PRIVACY_UPDATED = '18 de desembre de 2026';
 function legalHTML() {
   const mail = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(CFG.CONTACT_EMAIL || '') ? CFG.CONTACT_EMAIL : '';
   const contact = mail ? `escrivint a <a href="mailto:${esc(mail)}">${esc(mail)}</a>` : 'a través del formulari de contacte de <a href="https://www.gravelcatalunya.com/" target="_blank" rel="noopener">www.gravelcatalunya.com</a>';
@@ -744,9 +750,9 @@ function legalHTML() {
     ${sec(7, 'Qui ens ajuda a prestar el servei', `<p>No cedim les dades a ningú. Per fer funcionar l’app fem servir aquests proveïdors, que només hi accedeixen per prestar-nos el servei:</p>
     <ul>
       <li><strong>Supabase:</strong> base de dades, comptes i imatges.</li>
-      <li><strong>GitHub Pages:</strong> allotjament de la web i de les pàgines per compartir les sortides, que només contenen dades de la sortida.</li>
+      <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
-      <li><strong>El proveïdor de correu</strong> que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
+      <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
       <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP.</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
@@ -1129,9 +1135,15 @@ async function init() {
     t.onload = () => { document.documentElement.style.setProperty('--topo-jpg', `url("${CFG.TOPO_URL}")`); document.documentElement.classList.add('topo-ok'); };
     t.src = CFG.TOPO_URL;
   }
+  // El logotip ja ve a l’HTML perquè surti de seguida; aquí només es canvia si config.js en diu un altre
   const logo = $('#logo');
-  if (CFG.LOGO_URL) { logo.onerror = () => { logo.hidden = true; $('#brand').classList.add('nologo'); }; logo.src = CFG.LOGO_URL; }
-  else { logo.hidden = true; $('#brand').classList.add('nologo'); }
+  const noLogo = () => { logo.hidden = true; $('#brand').classList.add('nologo'); };
+  if (!CFG.LOGO_URL) noLogo();
+  else {
+    logo.onerror = noLogo;
+    if (logo.getAttribute('src') !== CFG.LOGO_URL) logo.src = CFG.LOGO_URL;
+    else if (logo.complete && !logo.naturalWidth) noLogo();
+  }
   $('#social').innerHTML = (CFG.COMMUNITY_LINKS || []).filter(([, u]) => safeUrl(u)).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('') + '<a href="#privacitat" id="footLegal">Privacitat</a>';
   $('#footLegal').addEventListener('click', (e) => { e.preventDefault(); openLegal(); });
   setupInstall();
@@ -1153,6 +1165,7 @@ async function init() {
     if (before === after) { renderHeader(); return; }
     route(true);
   });
+  ridesEarly = store.listRides().then((v) => ({ v, t: Date.now() }), (e) => ({ e, t: Date.now() }));
   try { ME = await store.me(); } catch (e) { ME = null; }
   if (/[?&](code|error)=/.test(location.search)) setTimeout(() => history.replaceState(null, '', location.pathname + location.hash), 1500);
   window.addEventListener('hashchange', () => route());

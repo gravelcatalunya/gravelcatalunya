@@ -50,7 +50,7 @@ for (const r of rides) {
 <meta property="og:image:height" content="400">
 <meta name="twitter:card" content="summary_large_image">
 <meta http-equiv="refresh" content="0;url=${esc(target)}">
-<link rel="icon" href="https://www.gravelcatalunya.com/img/logo.png">
+<link rel="icon" href="https://www.gravelcatalunya.com/img/favicon.png" sizes="32x32">
 <style>body{margin:0;font-family:system-ui,sans-serif;background:#F4F6F7;color:#14161D;display:grid;place-items:center;min-height:100vh}a{color:#00857B;font-weight:700}</style>
 </head><body><p><a href="${esc(target)}">Obre la sortida «${esc(r.title)}»</a></p>
 <script>location.replace(${JSON.stringify(target)});</script></body></html>
