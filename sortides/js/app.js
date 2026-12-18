@@ -248,7 +248,7 @@ async function home(my, collab = false) {
   const intro = collab
     ? `<div><span class="pill">Amb entitats i marques col·laboradores</span>
         <h1><span class="grad">Col·laboracions.</span></h1>
-        <p>Sortides i esdeveniments organitzats amb entitats i marques amigues. Les persones registrades hi tenen avantatges, com descomptes o condicions especials.</p></div>`
+        <p>Esdeveniments amb entitats i marques. <span class="nowrap">Avantatges exclusives.</span></p></div>`
     : `<div><span class="pill">Sortides socials 100% gratuïtes</span>
         <h1>Properes <span class="grad">sortides.</span></h1>
         <p>Tria una ruta, apunta-t’hi i coneix el territori pedalant en grup. <span class="nowrap">Per a tots els nivells.</span></p></div>`;
