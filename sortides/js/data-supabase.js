@@ -9,6 +9,17 @@ window.createSupabaseStore = function (cfg) {
   // Adreça de tornada dels correus (confirmació i contrasenya): sempre la de l’app,
   // encara que s’estigui mirant una sortida amb l’adreça curta (/sortides/sortida-…)
   const back = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  // Els punts dels tracks es tornen a validar en llegir-los: només números finits i en un rang possible
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const cleanTrack = (t, km, up) => {
+    if (!t || typeof t !== 'object' || !Array.isArray(t.pts)) return null;
+    const pts = t.pts.slice(0, 2000).filter((p) => Array.isArray(p)).map((p) => [num(p[0]), num(p[1]), num(p[2])])
+      .filter((p) => p[0] !== null && p[1] !== null && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180)
+      .map((p) => (p[2] === null ? [p[0], p[1]] : [p[0], p[1], Math.max(-500, Math.min(9000, p[2]))]));
+    if (pts.length < 2) return null;
+    const n = (v) => Math.max(0, Number(v) || 0);
+    return { pts, loop: !!t.loop, down: n(t.down), km: n(t.km ?? km), up: n(t.up ?? up) };
+  };
   const LIST_COLS = 'id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,review_status,hidden,organizer:profiles!rides_organizer_id_fkey(username)';
   const slugify = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
@@ -26,10 +37,10 @@ window.createSupabaseStore = function (cfg) {
     reviewStatus: r.review_status || 'published', reviewNote: r.review_note || '', hidden: !!r.hidden,
     gpxUrl: r.gpx_path ? sb.storage.from(GPX).getPublicUrl(r.gpx_path, { download: `${r.slug || 'sortida'}.gpx` }).data.publicUrl : '',
     // Primer track (els km i el desnivell propis van dins de track_points; distance_km és el total de tots els tracks)
-    trackData: r.track_points ? { ...r.track_points, km: Number(r.track_points.km ?? r.distance_km) || 0, up: Number(r.track_points.up ?? r.elevation_gain) || 0 } : null,
+    trackData: cleanTrack(r.track_points, r.distance_km, r.elevation_gain),
     trackTitle: r.track_title || '',
-    extraTracks: Array.isArray(r.extra_tracks) ? r.extra_tracks.filter((x) => x && Array.isArray(x.pts) && x.pts.length > 1).map((x) => ({
-      title: x.title || '', pts: x.pts, loop: !!x.loop, down: Number(x.down) || 0, km: Number(x.km) || 0, up: Number(x.up) || 0,
+    extraTracks: Array.isArray(r.extra_tracks) ? r.extra_tracks.map((x) => (x && typeof x === 'object' ? { ...cleanTrack(x, x.km, x.up), raw0: x } : null)).filter((x) => x && x.pts.length > 1).map(({ raw0: x, ...t }) => ({
+      ...t, title: typeof x.title === 'string' ? x.title.slice(0, 60) : '',
       gpxPath: x.gpx_path || null, gpxUrl: x.gpx_path ? sb.storage.from(GPX).getPublicUrl(x.gpx_path, { download: `${r.slug || 'sortida'}-${slugify(x.title || 'track')}.gpx` }).data.publicUrl : '',
     })) : [],
   });

@@ -72,6 +72,8 @@ function errText(e) {
   if (/comment_duplicate/.test(m)) return 'Ja has enviat aquest mateix comentari fa poc.';
   if (code === 'captcha_failed') return 'No s’ha pogut comprovar que no ets un robot. Torna-ho a provar.';
   if (code === 'user_already_exists' || code === 'email_exists') return 'Ja hi ha un compte amb aquest correu. Entra o recupera la contrasenya.';
+  if (code === 'weak_password' || /weak|pwned|leaked/i.test(m)) return 'Aquesta contrasenya no és prou segura (o ha aparegut en filtracions conegudes). Tria’n una altra.';
+  if (code === 'over_request_rate_limit' || /rate limit/i.test(m)) return 'Massa intents en poca estona. Espera uns minuts i torna-ho a provar.';
   if (/Invalid login credentials/i.test(m)) return 'El correu o la contrasenya no són correctes.';
   if (/Email not confirmed/i.test(m)) return 'Encara no has confirmat el correu. Revisa la safata d’entrada.';
   if (/already registered|already exists|Ja hi ha un compte/i.test(m)) return 'Ja hi ha un compte amb aquest correu.';
@@ -927,7 +929,7 @@ async function admin(my, sec = '') {
         ${app('proposa', 'Nova sortida', '#proposa')}
         ${app('web', 'Web del club', 'https://www.gravelcatalunya.com/', { ext: true })}
       </nav>
-      <p class="adm-legend"><span class="adm-badge alert" aria-hidden="true">!</span> feina pendent <span class="sep">·</span> <span class="adm-badge" aria-hidden="true">#</span> quantitat: usuaris, sortides previstes, visites de la setmana…</p>
+      <p class="adm-legend"><span class="lg"><span class="adm-badge alert" aria-hidden="true">!</span>feina pendent</span><span class="lg"><span class="adm-badge" aria-hidden="true">#</span>total de cada apartat</span></p>
     </section></div>`;
   $('.adm-grid').addEventListener('click', (e) => {
     const a = e.target.closest('[data-sec]'); if (!a) return;
@@ -973,8 +975,9 @@ async function openAdmSection(sec, my, animate) {
   if (my !== seq || admOpen !== sec) return;
   box.addEventListener('click', (e) => { if (e.target.closest('[data-admclose]')) { history.pushState(null, '', '#administracio'); lastHref = location.href; closeAdmSection(); } });
   if (animate) {
+    const head = ($('header.top')?.getBoundingClientRect().bottom || 80) + 12;
     const r = panel.getBoundingClientRect();
-    if (r.top < 70 || r.top > window.innerHeight * 0.7) window.scrollBy({ top: r.top - 90, behavior: 'smooth' });
+    if (r.top < head || r.top > window.innerHeight * 0.6) window.scrollBy({ top: r.top - head, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 }
 async function admModeration(my, box) {
@@ -1003,13 +1006,17 @@ async function admUsers(my, box) {
   const shown = users.filter((x) => !q || [x.username, x.name, x.email].some((f) => (f || '').toLowerCase().includes(q)));
   box.innerHTML = `${admHead('Usuaris', `${fmtNum(users.length)} persones registrades · ${(() => { const n = users.filter((x) => x.blocked).length; return n === 1 ? '1 bloquejada' : `${n} bloquejades`; })()} · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
     <input class="search" id="uq" type="search" placeholder="Cerca per usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca usuaris">
-    <div class="tablewrap"><table><thead><tr><th>Usuari</th><th>Nom i cognoms</th><th>Correu</th><th>Rol</th><th>Estat</th><th>Sortides</th><th></th></tr></thead><tbody>
-      ${shown.map((x) => `<tr><td><b>${esc(x.username)}</b>${x.id === ME.id ? ' (tu)' : ''}</td><td>${esc(x.name)}</td><td>${esc(x.email)}</td>
-        <td><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''} aria-label="Rol de ${esc(x.username)}"><option value="user" ${x.role === 'user' ? 'selected' : ''}>Usuari registrat</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></td>
-        <td>${x.blocked ? '<span class="st blocked">Bloquejat</span>' : '<span class="st">Actiu</span>'}</td>
-        <td>${x.rides}</td>
-        <td class="acts-cell">${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button> <button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}</td></tr>`).join('') || '<tr><td colspan="7">Cap usuari coincideix amb la cerca.</td></tr>'}
-    </tbody></table></div>`;
+    <ul class="alist" aria-label="Persones registrades">
+      ${shown.map((x) => `<li class="acard${x.blocked ? ' is-blocked' : ''}">
+        <span class="aav" aria-hidden="true">${esc((x.username || '?').slice(0, 1).toUpperCase())}</span>
+        <div class="ainfo"><a href="#perfil-${esc(x.username)}" class="aname">${esc(x.username)}</a>${x.id === ME.id ? ' <span class="muted">(tu)</span>' : ''}
+          <span>${esc(x.name)}</span><span class="amail">${esc(x.email)}</span></div>
+        <div class="ameta">${x.blocked ? '<span class="st blocked">Bloquejat</span>' : '<span class="st">Actiu</span>'}<span class="muted">${x.rides} sortid${x.rides === 1 ? 'a' : 'es'}</span></div>
+        <div class="aacts">
+          <label class="arole"><span class="sr">Rol de ${esc(x.username)}</span><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''}><option value="user" ${x.role === 'user' ? 'selected' : ''}>Usuari registrat</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></label>
+          ${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button><button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}
+        </div></li>`).join('') || '<li class="muted">Cap usuari coincideix amb la cerca.</li>'}
+    </ul>`;
   let qt; $('#uq').addEventListener('input', (e) => { adminQuery = e.target.value; clearTimeout(qt); qt = setTimeout(() => route(true, true), 250); });
   $$('[data-role]').forEach((sel) => sel.addEventListener('change', async () => {
     try { await store.adminSetUser(sel.dataset.role, { role: sel.value }); toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
@@ -1030,10 +1037,15 @@ async function admRides(my, box) {
   if (my !== seq) return;
   const upcoming = rides.filter(isUpcoming);
   box.innerHTML = `${admHead('Sortides', `${upcoming.length} previstes · ${upcoming.reduce((n, r) => n + r.count, 0)} inscripcions a sortides previstes`)}
-    <div class="tablewrap"><table><thead><tr><th>Data</th><th>Títol</th><th>Organitza</th><th>Inscrits</th><th title="Visites a la fitxa">Visites</th><th></th></tr></thead><tbody>
-      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => { const d = new Date(r.date); return `<tr><td>${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}${r.endDate ? ` <span class="muted">(${nDays(r)} dies)</span>` : ''}</td><td><a href="#sortida-${esc(rideKey(r))}">${esc(r.title)}</a>${r.cancelled ? ' <span class="st blocked">Anul·lada</span>' : ''}${r.collab ? ' <span class="st">Col·laboració</span>' : ''}</td><td>${esc(orgName(r))}</td><td>${r.count}</td><td title="${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies">${fmtNum(views[r.id]?.total || 0)}</td>
-        <td style="white-space:nowrap"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a> <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></td></tr>`; }).join('') || '<tr><td colspan="6">Encara no hi ha sortides.</td></tr>'}
-    </tbody></table></div>
+    <ul class="alist" aria-label="Sortides">
+      ${rides.slice().sort((a, b) => ts(b) - ts(a)).map((r) => `<li class="acard ride${isUpcoming(r) ? '' : ' is-past'}">
+        <span class="dchip${r.endDate ? ' multi' : ''}">${chipHTML(r)}</span>
+        <div class="ainfo"><a href="#sortida-${esc(rideKey(r))}" class="aname">${esc(r.title)}</a>
+          <span>${esc(cardWhen(r))}</span><span class="muted">Organitza ${esc(orgName(r))} · ${esc(r.province)}</span></div>
+        <div class="ameta">${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : ''}${r.collab ? '<span class="st">Col·laboració</span>' : ''}
+          <span title="Inscripcions">👥 ${r.count}</span><span title="Visites (${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies)">👁 ${fmtNum(views[r.id]?.total || 0)}</span></div>
+        <div class="aacts"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a><button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></div></li>`).join('') || '<li class="muted">Encara no hi ha sortides.</li>'}
+    </ul>
     <p class="muted" style="margin-top:12px">Les sortides pendents de revisió i les amagades són a Moderació.</p>`;
   $$('[data-del]').forEach((b) => b.addEventListener('click', () => deleteRide(rides.find((r) => r.id === b.dataset.del))));
 }
@@ -1077,8 +1089,8 @@ function barChart(rows, key, label) {
     <div class="bars-plot${rows.length > 14 ? ' dense' : ''}" style="grid-template-columns:repeat(${rows.length},minmax(0,${rows.length < 6 ? '110px' : '1fr'}));${rows.length < 6 ? 'justify-content:space-around;' : ''}">${rows.map((r, i) => {
       let lab, tip;
       if (r.year != null) { lab = String(r.year); tip = `${r.year}: ${fmtNum(r[key])}`; }
-      else { const [y, m] = r.month.split('-').map(Number); lab = rows.length > 14 ? (m === 1 || i === 0 ? String(y) : '') : `${MSHORT[m - 1]}${m === 1 ? ' ' + String(y).slice(2) : ''}`; tip = `${MONTHS[m - 1]} ${y}: ${fmtNum(r[key])}`; }
-      return `<div class="vbar" tabindex="0" data-tip="${esc(tip)}"><span class="fill" style="height:${(r[key] / max * 100).toFixed(1)}%">${i === peak && r[key] ? `<em>${fmtNum(r[key])}</em>` : ''}</span><span class="lab">${lab}</span></div>`; }).join('')}</div>
+      else { const [y, m] = r.month.split('-').map(Number); lab = rows.length > 14 ? (m === 1 || i === 0 ? String(y) : '') : `${MSHORT[m - 1]}${m === 1 || i === 0 ? `<i>${String(y).slice(2)}</i>` : ''}`; tip = `${MONTHS[m - 1]} ${y}: ${fmtNum(r[key])}`; }
+      return `<div class="vbar${i % 2 ? ' odd' : ''}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}"><span class="fill" style="height:${(r[key] / max * 100).toFixed(1)}%">${i === peak && r[key] ? `<em>${fmtNum(r[key])}</em>` : ''}</span><span class="lab">${lab}</span></div>`; }).join('')}</div>
   </figure>`;
 }
 function hBars(rows, nameKey, valKey, one, many) {
@@ -1421,7 +1433,7 @@ function openLogin(tab = 'in') {
       ${field('aName', 'Nom i cognoms', 'text', 'maxlength="60" autocomplete="name" required')}<p class="hint" style="margin:-12px 0 16px">Privat: només el veu l’administració de la comunitat.</p>
       ${usernameField()}
       ${field('aMail', 'Correu electrònic', 'email', 'autocomplete="email" required')}
-      ${DEMO ? '' : field('aPass', 'Contrasenya', 'password', 'autocomplete="new-password" minlength="8" required') + '<p class="hint" style="margin:-12px 0 16px">Mínim 8 caràcters.</p>'}
+      ${DEMO ? '' : field('aPass', 'Contrasenya', 'password', 'autocomplete="new-password" minlength="10" required') + '<p class="hint" style="margin:-12px 0 16px">Mínim 10 caràcters, amb lletres i números.</p>'}
       ${privacyCheck()}
       <div class="ts" id="ts"></div>
       <p class="err" id="lErr" hidden></p><div class="row"><button class="btn" type="submit">Crea el compte</button></div></form>`,
@@ -1449,7 +1461,8 @@ function openLogin(tab = 'in') {
     if (tab === 'up' && (!name || name.length < 2)) return showLErr('Escriu el teu nom i cognoms.');
     if (tab === 'up') { const u = userOk(); if (u !== true) return showLErr(u); }
     if (!/^\S+@\S+\.\S+$/.test(mail)) return showLErr('Escriu un correu electrònic vàlid.');
-    if (tab === 'up' && !DEMO && pass.length < 8) return showLErr('La contrasenya ha de tenir almenys 8 caràcters.');
+    if (tab === 'up' && !DEMO) { const w = weakPass(pass, mail, username); if (w) return showLErr(w); }
+    if (tab === 'in' && !DEMO) { const wait = loginWait(); if (wait) return showLErr(`Massa intents seguits. Espera ${wait} segons i torna-ho a provar.`); }
     if (tab === 'in' && !pass) return showLErr('Escriu la contrasenya.');
     if (tab === 'up' && !$('#aPriv').checked) return showLErr('Per crear el compte has d’acceptar la política de privacitat.');
     busy(e.submitter, async () => {
@@ -1461,7 +1474,10 @@ function openLogin(tab = 'in') {
         if (!cap.get()) return showLErr('No s’ha pogut comprovar que no ets un robot. Revisa la connexió i torna-ho a provar.');
       }
       try {
-        if (tab === 'in') { await store.signIn(mail, pass, cap.get()); dlg.close(); }
+        if (tab === 'in') {
+          try { await store.signIn(mail, pass, cap.get()); loginOk(); } catch (err) { loginFail(); throw err; }
+          dlg.close();
+        }
         else if (tab === 'up') {
           const res = await store.signUp({ name, username, email: mail, password: pass, captchaToken: cap.get() });
           if (res.needsConfirmation) {
@@ -1597,16 +1613,35 @@ async function refreshPending() {
   });
 }
 
+/* Contrasenyes i intents d’entrada.
+   La protecció de veritat és al servidor (límits de Supabase per IP i la verificació de Cloudflare a cada intent);
+   això només evita contrasenyes febles i fa esperar qui s’equivoca molts cops seguits. */
+const COMMON_PASS = /^(1234567890|0123456789|contrasenya\d*|password\d*|qwerty\w*|gravel\w*|catalunya\d*|bicicleta\d*|ciclisme\d*|barcelona\d*|abc123\w*|iloveyou\d*|admin\d*)$/i;
+function weakPass(p, mail = '', user = '') {
+  if (p.length < 10) return 'La contrasenya ha de tenir almenys 10 caràcters.';
+  if (p.length > 72) return 'La contrasenya pot tenir com a màxim 72 caràcters.';
+  if (!/[a-zà-ÿ]/i.test(p) || !/\d/.test(p)) return 'La contrasenya ha de tenir lletres i números.';
+  const low = p.toLowerCase(), local = String(mail).split('@')[0].toLowerCase();
+  if (COMMON_PASS.test(p) || /^(.)\1+$/.test(p) || (local.length > 3 && low.includes(local)) || (user && user.length > 3 && low.includes(String(user).toLowerCase())))
+    return 'Aquesta contrasenya és massa fàcil d’endevinar. Tria’n una altra.';
+  return '';
+}
+const LOGIN_KEY = 'gc-login-fails';
+function loginState() { try { return JSON.parse(localStorage.getItem(LOGIN_KEY)) || { n: 0, t: 0 }; } catch (e) { return { n: 0, t: 0 }; } }
+function loginWait() { const st = loginState(); if (st.n < 5) return 0; const left = Math.ceil((st.t + Math.min(300, 30 * 2 ** (st.n - 5)) * 1000 - Date.now()) / 1000); return left > 0 ? left : 0; }
+function loginFail() { const st = loginState(); try { localStorage.setItem(LOGIN_KEY, JSON.stringify({ n: Date.now() - st.t > 36e5 ? 1 : st.n + 1, t: Date.now() })); } catch (e) { /* res */ } }
+function loginOk() { try { localStorage.removeItem(LOGIN_KEY); } catch (e) { /* res */ } }
+
 function showLErr(m) { const e = $('#lErr'); if (e) { e.textContent = m; e.hidden = false; } }
 function openNewPassword() {
   dlg.onclose = null;
   dlg.innerHTML = `<div class="dlg"><h2>Contrasenya nova</h2><p>Tria una contrasenya nova per al teu compte.</p>
-    <form id="npF" novalidate>${field('np', 'Contrasenya nova', 'password', 'autocomplete="new-password" minlength="8"')}<p class="err" id="lErr" hidden></p>
+    <form id="npF" novalidate>${field('np', 'Contrasenya nova', 'password', 'autocomplete="new-password" minlength="10"')}<p class="err" id="lErr" hidden></p>
     <div class="row"><button class="btn" type="submit">Desa la contrasenya</button></div></form></div>`;
   if (!dlg.open) dlg.showModal();
   $('#npF').addEventListener('submit', (e) => {
     e.preventDefault(); const p = $('#np').value;
-    if (p.length < 8) return showLErr('Ha de tenir almenys 8 caràcters.');
+    { const w = weakPass(p, ME?.email || '', ME?.username || ''); if (w) return showLErr(w); }
     busy(e.submitter, async () => { try { await store.setPassword(p); dlg.close(); toast('Contrasenya desada.'); } catch (err) { showLErr(errText(err)); } });
   });
 }
@@ -1668,6 +1703,11 @@ async function route(keepScroll = false, quiet = false) {
 }
 
 async function init() {
+  // L’app no es pot obrir dins d’una altra web (evita que la incrustin per enganyar clics)
+  if (!DEMO && window.top !== window.self) {
+    document.body.innerHTML = '<p style="padding:24px;font:16px system-ui">Obre l’app a <a href="https://www.gravelcatalunya.com/sortides/" target="_top">www.gravelcatalunya.com/sortides</a>.</p>';
+    return;
+  }
   if (CFG.HOME_URL && safeUrl(CFG.HOME_URL)) $('#brand').href = CFG.HOME_URL;
   if (CFG.TOPO_URL && safeUrl(CFG.TOPO_URL)) {
     const t = new Image();

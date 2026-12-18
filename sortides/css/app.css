@@ -757,3 +757,74 @@ nav.main a{white-space:nowrap}
 .adm-panel .words{margin:0;border:0;padding:0;background:none}
 .adm-panel .words summary{display:none}
 .adm-panel .adm-stats .stats{margin-top:8px}
+
+/* ===== Panell d’administració: responsive de veritat (mòbil, tauleta, portàtil) ===== */
+.adm-home{--gp:clamp(10px,3vw,30px)}
+.adm-grid{padding:clamp(18px,3vw,30px) var(--gp);gap:clamp(18px,3vw,26px) clamp(4px,1.5vw,12px)}
+.adm-panel{margin-inline:calc(var(--gp) * -1 + 4px)}
+@media (max-width:600px){ .adm-panel{margin-inline:calc(var(--gp) * -1)} .adm-panel-in{border-radius:20px;padding:16px 14px} }
+.adm-panel-in{container-type:inline-size;container-name:admp}
+.adm-panel .search{width:100%;max-width:420px}
+.adm-legend{gap:6px 18px}
+.adm-legend .lg{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.adm-ph h2{overflow-wrap:anywhere}
+
+/* Llistes en targetes (usuaris i sortides): sense taules amples ni desplaçament horitzontal */
+.alist{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.acard{display:grid;grid-template-columns:minmax(44px,auto) minmax(0,1fr) auto;grid-template-areas:"av info meta" "acts acts acts";gap:10px 12px;align-items:center;
+  padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2);min-width:0}
+.acard.is-blocked{background:#FFF5F5;border-color:rgba(224,49,49,.35)}
+.acard.is-past{opacity:.78}
+.aav{grid-area:av;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,#74A3FF,#3B5BDB);color:#fff;font:900 1.05rem/1 var(--display)}
+.acard.ride .dchip{grid-area:av;position:static;min-width:44px;width:auto;min-height:44px;margin:0;padding:4px 7px}
+.ainfo{grid-area:info;display:grid;gap:1px;min-width:0}
+.ainfo span{font-size:.86rem;color:var(--muted);overflow-wrap:anywhere}
+.aname{font-weight:800;color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
+.aname:hover{text-decoration:underline}
+.amail{font-size:.82rem !important}
+.ameta{grid-area:meta;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:.84rem;white-space:nowrap}
+.aacts{grid-area:acts;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.arole select{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 30px 7px 10px;min-height:38px;font:600 .86rem/1.2 inherit;color:var(--ink);max-width:100%}
+.aacts .btn{min-height:38px}
+@container admp (min-width:760px){
+  .acard{grid-template-columns:minmax(44px,auto) minmax(0,1.4fr) auto auto;grid-template-areas:"av info meta acts"}
+  .ameta{flex-direction:row;align-items:center;gap:12px}
+}
+@container admp (max-width:420px){
+  .acard{grid-template-columns:minmax(40px,auto) minmax(0,1fr);grid-template-areas:"av info" "meta meta" "acts acts";padding:12px}
+  .aav,.acard.ride .dchip{width:40px;height:40px;min-height:40px}
+  .ameta{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;gap:8px 12px}
+  .aacts{justify-content:flex-start}
+  .aacts .btn,.arole,.arole select{flex:1 1 auto}
+}
+
+/* Moderació dins del desplegable */
+@container admp (max-width:560px){
+  .mod-item{flex-wrap:wrap} .mod-item img{width:84px;height:42px} .mi-acts{width:100%;justify-content:flex-start}
+  .mi-acts .btn{flex:1 1 auto}
+}
+
+/* Estadístiques dins del desplegable */
+.adm-panel .stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));margin:8px 0 18px}
+.adm-panel .stats b{font-size:clamp(1.4rem,5cqi,2rem)}
+.adm-panel .chart-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.adm-panel .bars-plot{height:150px}
+.vbar .lab i{display:block;font-style:normal;font-size:.9em;opacity:.75}
+@container admp (max-width:520px){
+  .adm-panel .bars-plot{height:130px;gap:3px}
+  .vbar.odd .lab{visibility:hidden}
+  .vbar .lab{font-size:.6rem}
+  .vbar .fill em{font-size:.64rem}
+}
+.adm-panel .table-view .tablewrap{max-width:100%;overflow-x:auto}
+.adm-panel .words .row{flex-wrap:wrap}
+.adm-panel .words input[type=text]{min-width:0;flex:1 1 200px}
+
+/* Focus visible i objectius tàctils còmodes */
+.adm-panel :is(a,button,select,input):focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+@media (pointer:coarse){ .adm-panel .btn.small{min-height:42px;padding-inline:14px} .adm-close{width:42px;height:42px} }
+@container admp (max-width:520px){
+  .adm-panel .table-view table{font-size:.76rem;min-width:0;width:100%}
+  .adm-panel .table-view :is(th,td){padding:7px 5px;white-space:normal;letter-spacing:0}
+}
+.acard .dchip.multi b{font-size:.88rem}
