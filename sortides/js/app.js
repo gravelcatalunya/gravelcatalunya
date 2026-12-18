@@ -863,7 +863,7 @@ function wireModeration(mod) {
 function wordsHTML(words) {
   return `<details class="words card"><summary><h2 class="section-title" style="margin:0">Filtre de comentaris</h2><span class="muted">${words.length} paraules i expressions</span></summary>
     <p class="muted">Els comentaris que contenen alguna d’aquestes paraules no es publiquen. També es bloquegen l’spam (més d’un enllaç, o enllaços de comptes de menys d’un dia), els missatges repetits i l’excés de comentaris. Les variants amb accents, majúscules, lletres repetides o números en lloc de lletres també es detecten.</p>
-    <form id="wF" class="row" style="gap:8px;margin:12px 0"><input type="text" id="wNew" maxlength="40" placeholder="Afegeix una paraula o expressió" aria-label="Paraula nova" style="flex:1;min-width:0"><button class="btn small" type="submit">Afegeix</button></form>
+    <form id="wF"><input type="text" id="wNew" maxlength="40" placeholder="Nova paraula" aria-label="Paraula o expressió nova" autocomplete="off"><button class="btn" type="submit">Afegeix</button></form>
     <div class="wchips">${words.map((w) => `<span class="wchip">${esc(w)}<button type="button" data-unword="${esc(w)}" aria-label="Treu ${esc(w)}">×</button></span>`).join('')}</div></details>`;
 }
 function wireWords() {
@@ -888,10 +888,15 @@ const ADM_ICONS = {
   usuaris: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M15.8 14.6c2.6-.1 4.6 1.4 5.2 4.4"/>',
   estadistiques: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   filtre: '<path d="M4 5h16v10H9l-5 4V5z"/><path d="M9.5 8.5l5 3M14.5 8.5l-5 3"/>',
-  colaboracions: '<path d="M3 12l4-4 4 2 3-3 7 6-4 4"/><path d="M7 8l-4 4 5 5 2-2M13 15l2 2M11 13l2 2"/>',
+  colaboracions: '<path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"/><path d="m21 3 1 11h-2"/><path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"/><path d="M3 4h8"/>',
   proposa: '<path d="M12 5v14M5 12h14"/>',
+  inscripcions: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 12l2.2 2.2L15.5 9.5"/>',
+  km: '<path d="M4 19c3-1 4-5 7-5s3 4 6 4 3-3 3-3"/><circle cx="6.5" cy="8" r="2.5"/><path d="M6.5 10.5V14"/>',
+  altes: '<circle cx="10" cy="8.5" r="3.4"/><path d="M3.5 20c.7-3.6 3.2-5.5 6.5-5.5 1.6 0 3 .4 4.1 1.2M18 13v6M15 16h6"/>',
+  anul: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
 };
+const KPI_ICON = { sortides: 'sortides', inscripcions: 'inscripcions', km: 'km', altes: 'altes', anul: 'anul' };
 function admIcon(k) { return `<svg viewBox="0 0 24 24" aria-hidden="true">${ADM_ICONS[k]}</svg>`; }
 function admHead(title, sub) {
   return `<div class="adm-ph"><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div><button type="button" class="adm-close" data-admclose aria-label="Tanca ${esc(title)}">×</button></div>`;
@@ -1098,6 +1103,32 @@ function hBars(rows, nameKey, valKey, one, many) {
   return `<div class="hbars">${rows.map((r) => `<div class="hrow"><span class="hname">${esc(r[nameKey])}</span><span class="htrack"><span class="hfill" style="width:${(Number(r[valKey]) / max * 100).toFixed(1)}%"></span></span><span class="hval">${fmtNum(r[valKey])} ${Number(r[valKey]) === 1 ? one : many}</span></div>`).join('')}</div>`;
 }
 let statsPeriod = '12m';
+// Gràfics de l'apartat d'estadístiques (barres en HTML: es llegeixen bé a qualsevol mida i amb lector de pantalla)
+const niceMax = (v) => { if (v <= 4) return Math.max(1, v); const p = 10 ** Math.floor(Math.log10(v)); const f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; };
+function colLabel(r, i, n) {
+  if (r.year != null) return { lab: String(r.year), tip: String(r.year) };
+  const [y, m] = r.month.split('-').map(Number);
+  const lab = n > 14 ? (m === 1 || i === 0 ? String(y) : '') : `${MSHORT[m - 1]}${m === 1 || i === 0 ? `<i>${String(y).slice(2)}</i>` : ''}`;
+  return { lab, tip: `${MONTHS[m - 1]} ${y}` };
+}
+function colChart(rows, key, unit) {
+  const vals = rows.map((r) => Number(r[key]) || 0), max = Math.max(0, ...vals);
+  if (!max) return `<div class="cc-empty"><span>Cap dada en aquest període</span></div>`;
+  const top = niceMax(max), now = new Date(), curKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  return `<figure class="cc" role="img" aria-label="${esc(unit)}">
+    <div class="cc-grid" aria-hidden="true"><span data-v="${fmtNum(top)}"></span><span data-v="${fmtNum(top / 2)}"></span><span data-v="0"></span></div>
+    <div class="cc-plot${rows.length > 14 ? ' dense' : ''}" style="grid-template-columns:repeat(${rows.length},minmax(0,1fr))">
+      ${rows.map((r, i) => { const v = vals[i], { lab, tip } = colLabel(r, i, rows.length);
+        return `<div class="cc-col${i % 2 ? ' odd' : ''}${r.month === curKey ? ' cur' : ''}${v === max ? ' peak' : ''}" tabindex="0" data-tip="${esc(`${tip}: ${fmtNum(v)}`)}" aria-label="${esc(`${tip}: ${fmtNum(v)} ${unit}`)}">
+          <span class="cc-bar" style="height:${v ? Math.max(3, (v / top) * 100).toFixed(1) : 0}%">${v ? `<b>${fmtNum(v)}</b>` : ''}</span><span class="cc-lab">${lab}</span></div>`; }).join('')}
+    </div></figure>`;
+}
+function spark(vals) {
+  if (vals.length < 3 || !Math.max(...vals)) return '';
+  const max = Math.max(...vals), w = 80, h = 26, st = w / (vals.length - 1);
+  const pts = vals.map((v, i) => `${(i * st).toFixed(1)},${(h - 2 - (v / max) * (h - 4)).toFixed(1)}`).join(' ');
+  return `<svg class="kpi-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+}
 function statsHTML(st) {
   if (!st) return '';
   const t = st.totals || {};
@@ -1108,22 +1139,34 @@ function statsHTML(st) {
   const byYear = st.months.length > 24 && (st.years || []).length > 1;
   const series = byYear ? st.years : st.months;
   const unit = byYear ? 'any' : 'mes';
+  const col = (k) => series.map((r) => Number(r[k]) || 0);
+  const kpi = (ico, n, label, k, extra = '') => `<div class="kpi kpi-${ico}"><span class="kpi-ico" aria-hidden="true">${admIcon(KPI_ICON[ico])}</span>
+      <div class="kpi-txt"><b>${fmtNum(n)}</b><span>${label}</span>${extra}</div>${k ? spark(col(k)) : ''}</div>`;
+  // Dades destacades
+  const best = series.reduce((b, r) => ((Number(r.rides) || 0) > (Number(b?.rides) || 0) ? r : b), null);
+  const bestTxt = best && best.rides ? (best.year != null ? `${best.year}` : (() => { const [y, m] = best.month.split('-').map(Number); return `${MONTHS[m - 1]} ${y}`; })()) : '';
+  const avg = t.rides ? (Number(t.signups) || 0) / t.rides : 0;
+  const totalProv = st.provinces.reduce((n, x) => n + Number(x.rides), 0) || 1;
+  const medal = (i) => (i < 3 ? `<span class="medal m${i + 1}" aria-label="${i + 1}a posició">${i + 1}</span>` : `<span class="medal">${i + 1}</span>`);
   return `<section class="adm-stats" id="admStats">
     <div class="st-head"><h2 class="section-title">Estadístiques</h2>
       <label class="st-period"><span class="sr">Període</span><select id="stPeriod">${opts.map(([v, l]) => `<option value="${v}"${v === per ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-    ${DEMO ? '<p class="muted" style="margin:-6px 0 14px">Mode demostració: els mesos sense sortides mostren xifres d’exemple.</p>' : ''}
-    <div class="stats">
-      <div><b>${fmtNum(t.rides)}</b>sortides fetes o previstes</div>
-      <div><b>${fmtNum(t.signups)}</b>inscripcions</div>
-      <div><b>${fmtNum(t.km)}</b>km de sortides fetes</div>
-      <div><b>${fmtNum(t.cancelled)}</b>sortides anul·lades</div>
-      ${t.newUsers != null ? `<div><b>${fmtNum(t.newUsers)}</b>altes noves</div>` : ''}
+    ${DEMO ? '<p class="muted st-demo">Mode demostració: els mesos sense sortides mostren xifres d’exemple.</p>' : ''}
+    <div class="kpis">
+      ${kpi('sortides', t.rides, 'sortides fetes o previstes', 'rides')}
+      ${kpi('inscripcions', t.signups, 'inscripcions', 'signups', avg ? `<em>${fmtNum(avg, 1)} per sortida</em>` : '')}
+      ${kpi('km', t.km, 'km de sortides fetes', '')}
+      ${t.newUsers != null ? kpi('altes', t.newUsers, 'altes noves', 'newUsers') : ''}
+      ${kpi('anul', t.cancelled, `sortid${Number(t.cancelled) === 1 ? 'a anul·lada' : 'es anul·lades'}`, '')}
     </div>
-    <div class="chart-grid">
-      <div class="card"><h2>Sortides per ${unit}</h2>${barChart(series, 'rides', `Sortides per ${unit}`)}</div>
-      <div class="card"><h2>Persones diferents per ${unit}</h2>${barChart(series, 'people', `Persones diferents per ${unit}`)}</div>
-      <div class="card"><h2>Províncies més actives</h2>${st.provinces.length ? hBars(st.provinces, 'province', 'rides', 'sortida', 'sortides') : '<p class="muted">Encara no hi ha dades.</p>'}</div>
-      <div class="card"><h2>Qui organitza més</h2>${st.organizers.length ? hBars(st.organizers.slice(0, 8), 'username', 'rides', 'sortida', 'sortides') : '<p class="muted">Encara no hi ha dades.</p>'}</div>
+    ${bestTxt ? `<p class="st-insight">📈 ${byYear ? 'Any' : 'Mes'} amb més sortides: <b>${esc(bestTxt)}</b> (${fmtNum(best.rides)})</p>` : ''}
+    <div class="chart-grid st-charts">
+      <div class="card cc-card c-teal"><h3>Sortides per ${unit}</h3>${colChart(series, 'rides', 'sortides')}</div>
+      <div class="card cc-card c-blue"><h3>Inscripcions per ${unit}</h3>${colChart(series, 'signups', 'inscripcions')}</div>
+      <div class="card cc-card c-purple"><h3>Persones diferents per ${unit}</h3>${colChart(series, 'people', 'persones')}</div>
+      <div class="card cc-card c-amber"><h3>Altes noves per ${unit}</h3>${colChart(series, 'newUsers', 'altes')}</div>
+      <div class="card"><h3>Províncies més actives</h3>${st.provinces.length ? `<div class="hbars">${st.provinces.map((x) => { const pc = Math.round((Number(x.rides) / totalProv) * 100); return `<div class="hrow"><span class="hname">${esc(x.province)}</span><span class="htrack"><span class="hfill" style="width:${pc}%"></span></span><span class="hval">${fmtNum(x.rides)} · ${pc}%</span></div>`; }).join('')}</div>` : '<div class="cc-empty"><span>Encara no hi ha dades</span></div>'}</div>
+      <div class="card"><h3>Qui organitza més</h3>${st.organizers.length ? `<ol class="rank">${st.organizers.slice(0, 8).map((x, i) => `<li>${medal(i)}<a href="#perfil-${esc(x.username)}">${esc(x.username)}</a><span>${fmtNum(x.rides)} sortid${Number(x.rides) === 1 ? 'a' : 'es'} · ${fmtNum(x.signups)} inscr.</span></li>`).join('')}</ol>` : '<div class="cc-empty"><span>Encara no hi ha dades</span></div>'}</div>
     </div>
     ${byYear ? `<details class="table-view"><summary>Veure les dades per any en una taula</summary>
       <div class="tablewrap"><table><thead><tr><th>Any</th><th>Sortides</th><th>Inscripcions</th><th>Persones diferents</th><th>Altes noves</th></tr></thead><tbody>
