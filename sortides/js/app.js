@@ -518,7 +518,13 @@ function surfBar(o, p, cls = '') {
 }
 function surfaceHTML(r) {
   const s = r.surface;
-  if (!s) return r.surfaceState === 'pending' && canEdit(r) ? '<p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span>Calculant el ferm del recorregut (asfalt, pista i corriol)… Sol trigar menys d’un minut i apareixerà aquí sol.</p>' : '';
+  if (!s) {
+    if (!canEdit(r)) return '';
+    if (r.surfaceState === 'error') return '<p class="hint surf-later">No s’ha pogut calcular el ferm d’aquest recorregut amb OpenStreetMap. Si canvies el track, es tornarà a provar.</p>';
+    if (r.surfaceState !== 'pending') return '';
+    if ((r.reviewStatus && r.reviewStatus !== 'published') || r.hidden) return '<p class="hint surf-later">El ferm del recorregut (asfalt, pista i corriol) es calcularà quan la sortida estigui publicada.</p>';
+    return '<p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span>Calculant el ferm del recorregut (asfalt, pista i corriol)… Sol trigar menys d’un minut i apareixerà aquí sol.</p>';
+  }
   const p = surfPct(s.total); if (!p) return '';
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 1 : 0);
   const tracks = allTracks(r), per = tracks.length > 1 && s.tracks.length === tracks.length;
@@ -534,11 +540,13 @@ function surfaceHTML(r) {
 // Mentre es calcula el ferm, la fitxa es torna a consultar cada 8 segons (fins a 4 minuts) i el mostra quan és a punt
 function pollSurface(r, my) {
   let n = 0;
+  const giveUp = () => { const w = $('.surf-wait'); if (w) w.outerHTML = '<p class="hint surf-later">El ferm encara no està calculat. Es continua provant automàticament (cada 10 minuts): torna a mirar la fitxa més tard.</p>'; };
   const tick = async () => {
-    if (my !== seq || !$('.surf-wait') || n++ > 30) return;
+    if (my !== seq || !$('.surf-wait')) return;
+    if (n++ >= 20) { giveUp(); return; } // uns 3 minuts
     const x = await store.getRide(r.id, !!ME).catch(() => null);
     if (my !== seq) return;
-    if (x?.surface) { const w = $('.surf-wait'); if (w) w.outerHTML = surfaceHTML(x); return; }
+    if (x?.surface || (x && x.surfaceState !== 'pending')) { const w = $('.surf-wait'); if (w) w.outerHTML = surfaceHTML(x); return; }
     setTimeout(tick, 8000);
   };
   setTimeout(tick, 8000);
