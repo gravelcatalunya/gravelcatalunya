@@ -1217,3 +1217,4 @@ details.fold > summary:focus-visible{outline:3px solid var(--brand);outline-offs
 details.fold[open] .wx-hint{display:none}
 details.fold[open] .fold-body{margin-top:14px}
 @media (prefers-reduced-motion:reduce){details.fold > summary::after{transition:none}}
+.people-hint{margin:.4rem 0 0;font-size:.85rem;color:var(--muted)}

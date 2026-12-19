@@ -530,6 +530,7 @@ async function detail(id, my) {
         <div class="card"><h2>Inscrits/es</h2>
           <div class="count"><b>${r.count}</b><span>${r.cancelled ? (r.count === 1 ? 'persona apuntada' : 'persones apuntades') : open ? (r.count === 1 ? 'persona hi va' : 'persones hi van') : (r.count === 1 ? 'persona hi va anar' : 'persones hi van anar')}</span></div>
           ${ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
+          ${!ME && r.count ? '<p class="hint people-hint">Entra o registra’t per veure qui hi va.</p>' : ''}
           ${joinHtml}</div>
         ${perksHTML(r)}
         <div class="card"><h2>Comparteix i descarrega</h2><div class="acts-grid">
