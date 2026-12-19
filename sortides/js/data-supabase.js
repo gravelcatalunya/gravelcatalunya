@@ -240,6 +240,13 @@ window.createSupabaseStore = function (cfg) {
     async noteExport(what) { try { await sb.rpc('admin_note_export', { what }); } catch (e) { /* no és crític */ } },
     // Missatge per correu a les persones apuntades (administració o qui organitza). Torna quantes el rebran.
     async messageRide(id, subject, body) { return Number(ok(await sb.rpc('ride_message', { rid: id, subj: subject, msg: body }))) || 0; },
+    // Còpia dels missatges enviats a les persones inscrites (la base de dades només els torna a l'administració)
+    async adminMessages(before = null, limit = 40) {
+      let q = sb.from('ride_messages').select('id,at,ride_id,ride_title,sender_name,sender_role,subject,body,recipients,ride:rides(slug)').order('id', { ascending: false }).limit(limit);
+      if (before) q = q.lt('id', before);
+      return ok(await q).map((x) => ({ id: x.id, at: x.at, rideId: x.ride_id, slug: x.ride?.slug || x.ride_id || '', rideTitle: x.ride_title, sender: x.sender_name, role: x.sender_role,
+        subject: x.subject, body: x.body, recipients: x.recipients }));
+    },
     async adminLog(before = null, limit = 60) {
       let q = sb.from('admin_log').select('id,at,actor_name,action,target_kind,target_id,target_label,detail').order('id', { ascending: false }).limit(limit);
       if (before) q = q.lt('id', before);

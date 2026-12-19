@@ -137,6 +137,13 @@ window.createDemoStore = function () {
     ];
     S.outbox = [];
   }
+  // Missatges a les persones inscrites (còpia per a l'administració)
+  if (!S.messages) S.messages = [
+    { id: 2, at: new Date(Date.now() - 2 * 864e5).toISOString(), rideId: 'r1', rideTitle: 'Gravel Osona i el Ter', sender: 'jordi.pedals', role: 'organizer',
+      subject: 'Canvi del punt de trobada', body: 'Hola! Quedem a les 8:30 a l’aparcament de l’estació en lloc de la plaça. Porteu llums, que fa fosca aviat.', recipients: 2 },
+    { id: 1, at: new Date(Date.now() - 9 * 864e5).toISOString(), rideId: 'r2', rideTitle: 'Priorat entre vinyes i costers', sender: 'martagravel', role: 'admin',
+      subject: 'Previsió de pluja', body: 'Si dissabte plou més del previst, la sortida s’ajorna una setmana. Ho confirmarem divendres.', recipients: 3 },
+  ];
   // Establiments d'exemple (Avantatges)
   if (!S.shops) S.shops = [
     { id: 's1', name: 'Pedals de Vic', benefit: '10% de descompte en recanvis i accessoris', description: 'Taller i botiga de bicicletes al centre de Vic. Revisions de gravel i bikepacking, i lloguer de bosses.', town: 'Vic', province: 'Barcelona', address: 'Carrer de la Riera, 12', web: 'https://www.gravelcatalunya.com', image: '', imagePath: '', active: true, code: 'GRAVELCAT10', how: 'Ensenya el codi a la botiga o fes-lo servir a la botiga en línia.' },
@@ -397,7 +404,13 @@ window.createDemoStore = function () {
       if (!isAdmin()) checkComment(subject + ' ' + body, '-');
       const to = r.participants.filter((p) => p !== u.id && !S.users.find((x) => x.id === p)?.blocked);
       const mid = uid(); to.forEach((p) => S.outbox.push({ mid, ride: id, to: p, at: new Date().toISOString() }));
-      logAdd('message', 'ride', id, r.title, { subject, recipients: to.length }); save(); return wait(to.length);
+      logAdd('message', 'ride', id, r.title, { subject, recipients: to.length });
+      S.messages.unshift({ id: (S.messages[0]?.id || 0) + 1, at: new Date().toISOString(), rideId: id, rideTitle: r.title, sender: u.username, role: isAdmin() ? 'admin' : 'organizer', subject, body, recipients: to.length });
+      save(); return wait(to.length);
+    },
+    async adminMessages(before = null, limit = 40) {
+      if (!isAdmin()) deny('No permès.');
+      return wait(S.messages.filter((x) => !before || x.id < before).slice(0, limit).map((x) => ({ ...x, slug: S.rides.find((y) => y.id === x.rideId)?.slug || x.rideId })));
     },
     async adminLog(before = null, limit = 60) {
       if (!isAdmin()) deny('No permès.');

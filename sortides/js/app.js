@@ -1293,7 +1293,7 @@ async function admin(my, sec = '') {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
   // Pantalla d’inici: ginys amb les xifres clau i la graella d’icones
   const [users, rides, mod, views, words, status, msgs] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
-    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null), store.adminMessages(null, 40).catch(() => [])]);
+    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null), (store.adminMessages ? store.adminMessages(null, 40) : Promise.resolve([])).catch(() => [])]);
   if (my !== seq) return;
   const pending = mod.filter((r) => r.reviewStatus === 'pending').length;
   const hidden = mod.filter((r) => r.hidden).length;
@@ -1740,7 +1740,7 @@ async function admHistory(my, box) {
 /* ---------- Missatges a les persones inscrites (còpia per a l'administració) ---------- */
 let msgFilter = 'tot';
 async function admMessages(my, box) {
-  let items = await store.adminMessages(null, 40).catch(() => null);
+  let items = store.adminMessages ? await store.adminMessages(null, 40).catch(() => null) : null;
   if (my !== seq) return;
   if (!items) { box.innerHTML = `${admHead('Missatges', '')}<div class="empty">No s’han pogut carregar els missatges. Comprova que s’ha executat la migració dels missatges (migracio-missatges.sql).</div>`; return; }
   let more = items.length === 40;

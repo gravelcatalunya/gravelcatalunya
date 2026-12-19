@@ -1258,3 +1258,21 @@ details.fold[open] .fold-body{margin-top:14px}
 .emo-grid button:hover{background:var(--surface-2);transform:scale(1.15)}
 .emo-pop button:focus-visible,.emo-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 @media (max-width:767px){.emo-grid{grid-template-columns:repeat(7,1fr)}.emo-grid button{font-size:1.4rem}}
+
+/* Panell: còpia dels missatges a les persones inscrites */
+.ico-missatges{background:linear-gradient(160deg,#FAA2C1,#D6336C)}
+.adm-grid{grid-template-columns:repeat(11,minmax(0,1fr))}
+@media (max-width:1180px){ .adm-grid{grid-template-columns:repeat(6,minmax(0,1fr))} }
+@media (max-width:560px){ .adm-grid{grid-template-columns:repeat(4,minmax(0,1fr))} }
+#msgList{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.amsg{border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.amsg summary{list-style:none;cursor:pointer;padding:12px 40px 12px 14px;position:relative;display:flex;flex-direction:column;gap:3px}
+.amsg summary::-webkit-details-marker{display:none}
+.amsg summary::after{content:"";position:absolute;right:16px;top:20px;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+.amsg[open] summary::after{transform:rotate(-135deg);top:23px}
+.amsg-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.9rem}
+.amsg-top time{margin-left:auto;color:var(--muted);font-size:.8rem}
+.amsg-tag{font:700 .58rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;padding:4px 7px;border-radius:999px;background:var(--brand-soft);color:var(--brand-text)}
+.amsg-subj{font-weight:700}
+.amsg-meta{font-size:.82rem;color:var(--muted)}
+.amsg-body{padding:0 14px 14px;white-space:normal;overflow-wrap:anywhere;font-size:.92rem;line-height:1.5;border-top:1px dashed var(--line);padding-top:10px;margin:0 14px 0;padding-left:0;padding-right:0}
