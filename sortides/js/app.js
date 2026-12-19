@@ -1521,7 +1521,7 @@ async function admStatus(my, box) {
     $('#osmRes').innerHTML = '<p class="hint">Provant els servidors (pot trigar fins a 25 s)…</p>';
     const res = await GCTrack.testOverpass();
     const okN = res.filter((x) => x.ok).length;
-    $('#osmRes').innerHTML = `<div class="sys ${okN ? 'sys-ok' : 'sys-bad'}" style="margin-bottom:12px"><p class="sys-t">Connexió amb OpenStreetMap<span class="sys-st"><span aria-hidden="true">${okN ? '✓' : '✕'}</span>${okN ? `${okN} de ${res.length} responen` : 'Cap respon'}</span></p>
+    $('#osmRes').innerHTML = `<div class="sys ${okN ? 'sys-ok' : 'sys-bad'}" style="margin-bottom:12px"><p class="sys-t">Connexió amb OpenStreetMap<span class="sys-st"><span aria-hidden="true">${okN ? '✓' : '✕'}</span>${okN ? (res[0].ok ? 'El servei principal funciona' : `${okN} de ${res.length} responen`) : 'Cap respon'}</span></p>
       <ul class="sys-errs">${res.map((x) => `<li><span><b>${esc(x.host)}</b></span><span>${x.ok ? `✓ ${fmtNum(x.ms)} ms · ${x.n} camins` : '✕'}</span>${x.ok ? '' : `<code>${esc(x.error)}</code>`}</li>`).join('')}</ul>
       ${okN ? '' : '<p class="sys-sub">Si diu «no s’hi ha pogut connectar», el navegador o la pàgina ho estan bloquejant (comprova que has penjat l’index.html nou). Si diu «ha respost 429/504», els servidors van saturats.</p>'}</div>`;
   }));
@@ -1712,7 +1712,7 @@ function legalHTML() {
       <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
       <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
-      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut als servidors públics d’OpenStreetMap (Overpass: overpass-api.de, overpass.kumi.systems i overpass.private.coffee).</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut als servidors públics d’OpenStreetMap (valhalla1.openstreetmap.de i, si no respon, els servidors Overpass: overpass-api.de, overpass.kumi.systems i overpass.private.coffee).</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
     <ul>

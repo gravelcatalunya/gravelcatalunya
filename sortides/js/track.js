@@ -524,8 +524,12 @@ window.GCTrack = (() => {
   function askOne(url, q, signal) {
     const t0 = Date.now();
     return fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal }).then(async (r) => {
-      if (!r.ok) throw new Error(`${new URL(url).host}: ha respost ${r.status}`);
-      const j = await r.json();
+      const txt = await r.text();
+      let j = null; try { j = JSON.parse(txt); } catch (e) { /* no és JSON: missatge d'error del servidor */ }
+      if (!r.ok || !j) {
+        const why = (txt.match(/<remark>([\s\S]*?)<\/remark>/) || [])[1] || txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        throw new Error(`${new URL(url).host}: ha respost ${r.status}${why ? ' · ' + why.slice(0, 140) : ''}`);
+      }
       if (!Array.isArray(j.elements)) throw new Error(`${new URL(url).host}: resposta sense dades`);
       return { elements: j.elements, host: new URL(url).host, ms: Date.now() - t0 };
     }, (e) => { throw new Error(`${new URL(url).host}: ${e.name === 'AbortError' ? 'no ha respost a temps' : 'no s’hi ha pogut connectar (' + (e.message || e) + ')'}`); });
@@ -554,11 +558,16 @@ window.GCTrack = (() => {
   // Prova ràpida de connexió (Administració → Estat): demana els camins d'un quadrat petit a cada servidor
   async function testOverpass() {
     const q = '[out:json][timeout:20];way[highway](41.3870,2.1690,41.3890,2.1710);out tags 5;';
-    return Promise.all(OVERPASS.map(async (url) => {
+    const val = (async () => {
+      const t0 = Date.now();
+      try { const j = await askValhalla([[41.38790, 2.16990], [41.38860, 2.17080], [41.38930, 2.17170]]); return { host: 'valhalla1.openstreetmap.de (principal)', ok: true, ms: Date.now() - t0, n: (j.edges || []).length }; }
+      catch (e) { return { host: 'valhalla1.openstreetmap.de (principal)', ok: false, error: e.message }; }
+    })();
+    return Promise.all([val, ...OVERPASS.map(async (url) => {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
-      try { const r = await askOne(url, q, ctl.signal); return { host: r.host, ok: true, ms: r.ms, n: r.elements.length }; }
-      catch (e) { return { host: new URL(url).host, ok: false, error: e.message }; } finally { clearTimeout(to); }
-    }));
+      try { const r = await askOne(url, q, ctl.signal); return { host: r.host + ' (reserva)', ok: true, ms: r.ms, n: r.elements.length }; }
+      catch (e) { return { host: new URL(url).host + ' (reserva)', ok: false, error: e.message }; } finally { clearTimeout(to); }
+    })]);
   }
   async function overpassWays(pts, onStep) {
     const boxes = boxesOf(pts), ways = new Map();
@@ -604,13 +613,70 @@ window.GCTrack = (() => {
     for (const k of Object.keys(res)) res[k] = Math.round(res[k]);
     return res;
   }
+  /* ---------- Mètode principal: Valhalla (motor de rutes d'OpenStreetMap, el que fa servir openstreetmap.org) ----------
+     «trace_attributes» encaixa el recorregut sobre la xarxa de camins (com un GPS) i diu el ferm i el tipus de cada tram. */
+  const VALHALLA = 'https://valhalla1.openstreetmap.de/trace_attributes';
+  function valhallaCat(e) {
+    const sf = e.surface || '', use = e.use || '';
+    if (/^paved/.test(sf)) return 'asfalt';
+    if (['footway', 'path', 'steps', 'bridleway', 'mountain_bike', 'pedestrian'].includes(use)) return ['compacted', 'gravel'].includes(sf) ? 'pista' : 'corriol';
+    if (sf === 'path' || sf === 'impassable') return 'corriol';
+    if (['compacted', 'dirt', 'gravel'].includes(sf)) return 'pista';
+    if (use === 'track') return 'pista';
+    return sf || e.road_class ? 'asfalt' : 'nd';
+  }
+  async function askValhalla(shape) {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch(VALHALLA, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shape: shape.map((p) => ({ lat: +(+p[0]).toFixed(6), lon: +(+p[1]).toFixed(6) })), costing: 'bicycle',
+          costing_options: { bicycle: { bicycle_type: 'Mountain' } }, shape_match: 'map_snap', trace_options: { search_radius: 50 },
+          filters: { attributes: ['edge.length', 'edge.surface', 'edge.use', 'edge.road_class'], action: 'include' } }) });
+      const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch (e) { /* */ }
+      if (!r.ok || !j) throw new Error(`valhalla1.openstreetmap.de: ha respost ${r.status}${j?.error ? ' · ' + j.error : ''}`);
+      return j;
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('valhalla1.openstreetmap.de: no ha respost a temps');
+      if (/^valhalla1/.test(e.message)) throw e;
+      throw new Error('valhalla1.openstreetmap.de: no s’hi ha pogut connectar (' + (e.message || e) + ')');
+    } finally { clearTimeout(to); }
+  }
+  async function valhallaSurface(pts) {
+    const res = { asfalt: 0, pista: 0, corriol: 0, nd: 0 };
+    // Trossos de com a màxim 300 punts (uns 25-30 km), amb una petita pausa entre peticions (norma d'ús del servei)
+    const chunks = [];
+    for (let i = 0; i < pts.length - 1; i += 299) chunks.push(pts.slice(i, i + 300));
+    let okChunks = 0, lastErr = null;
+    for (let c = 0; c < chunks.length; c++) {
+      const ch = chunks[c]; let len = 0;
+      for (let i = 0; i < ch.length - 1; i++) len += hav(ch[i], ch[i + 1]) * 1000;
+      if (c) await new Promise((r) => setTimeout(r, 1100));
+      try {
+        const j = await askValhalla(ch); okChunks++;
+        let matched = 0;
+        for (const e of j.edges || []) { const m = (Number(e.length) || 0) * 1000; matched += m; res[valhallaCat(e)] += m; }
+        if (matched > len * 1.15) { const k = (len * 1.15) / matched; for (const x of ['asfalt', 'pista', 'corriol']) res[x] *= k; matched = len * 1.15; }
+        res.nd += Math.max(0, len - matched);
+      } catch (e) { lastErr = e; res.nd += len; }
+    }
+    if (!okChunks) throw lastErr || new Error('valhalla1.openstreetmap.de: sense resposta');
+    for (const k of Object.keys(res)) res[k] = Math.round(res[k]);
+    return res;
+  }
   // Ferm d'un track (punts [lat, lon, ele]). Es guarda 30 dies al navegador perquè no calgui tornar-lo a demanar.
   const cacheKey = (pts) => { let h = 0; for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 200))) h = (h * 31 + Math.round(pts[i][0] * 1e5) + Math.round(pts[i][1] * 1e5)) | 0;
-    return `gc-ferm-v2:${pts.length}:${h}`; };
+    return `gc-ferm-v3:${pts.length}:${h}`; };
   async function surfaceOf(pts, onStep) {
     const k = cacheKey(pts);
     try { const c = JSON.parse(localStorage.getItem(k) || 'null'); if (c && Date.now() - c.t < 30 * 864e5) return c.r; } catch (e) { /* sense memòria del navegador */ }
-    const r = measureSurface(pts, await overpassWays(pts, onStep));
+    let r;
+    try { r = await valhallaSurface(pts); }
+    catch (e1) {
+      // Reserva: servidors Overpass
+      onStep?.('Provant un altre servidor d’OpenStreetMap…');
+      try { r = measureSurface(pts, await overpassWays(pts, onStep)); }
+      catch (e2) { throw new Error(`${e1.message} · ${e2.message}`); }
+    }
     try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), r })); } catch (e) { /* ple o no disponible */ }
     return r;
   }
