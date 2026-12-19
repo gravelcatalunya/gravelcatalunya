@@ -452,7 +452,7 @@ async function detail(id, my) {
   $('#gpxRide')?.addEventListener('click', () => downloadGpx(r));
   $('#cancelRide')?.addEventListener('click', () => openCancel(r));
   $('#msgRide')?.addEventListener('click', () => openMessage(r, joined));
-  if (r.trackData && !r.surface && canEdit(r) && !DEMO && (r.reviewStatus === 'published' || isAdmin())) liveSurface(r, my);
+  if (r.trackData && !r.surface) liveSurface(r, my);
   $('#uncancel')?.addEventListener('click', async (e) => {
     if (!await confirmDlg('La sortida tornarà a estar activa i la gent s’hi podrà tornar a apuntar.', 'Reactiva la sortida')) return;
     try { await store.setCancelled(r.id, false, ''); toast('Sortida reactivada.'); route(true); } catch (err) { toast(errText(err)); }
@@ -519,10 +519,9 @@ function surfBar(o, p, cls = '') {
 function surfaceHTML(r) {
   const s = r.surface;
   if (!s) {
-    if (!canEdit(r)) return '';
+    // Encara no està desat: es calcula ara mateix al navegador (vegeu liveSurface), com el mapa i l'altimetria
     if (!r.trackData) return '';
-    if (r.reviewStatus && r.reviewStatus !== 'published' && !isAdmin()) return '<p class="hint surf-later">El ferm del recorregut (asfalt, pista i corriol) es calcularà quan la sortida estigui publicada.</p>';
-    return '<p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span>Calculant el ferm del recorregut (asfalt, pista i corriol) amb OpenStreetMap…</p>';
+    return '<section class="surf" id="surfBox" aria-labelledby="surfH" aria-busy="true"><h3 id="surfH">Ferm</h3><p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span><span id="surfMsg">Calculant el ferm del recorregut amb OpenStreetMap…</span></p></section>';
   }
   const p = surfPct(s.total); if (!p) return '';
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 1 : 0);
@@ -536,17 +535,21 @@ function surfaceHTML(r) {
     <p class="surf-note">${esc(surfSummary(p))} Calculat amb dades d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>: el terreny real pot haver canviat.</p>
   </section>`;
 }
-// Sortida sense ferm (per exemple, d'abans d'aquesta funció): quan l'obre qui l'organitza o l'administració,
-// es calcula al moment al navegador i es desa perquè tothom el vegi
+// Ferm en temps real: si la sortida encara no el té desat, es calcula al navegador en obrir la fitxa.
+// Quan l'obre qui l'organitza o l'administració, el resultat es desa perquè la resta ja el trobi fet.
 async function liveSurface(r, my) {
-  const box = $('.surf-wait'); if (!box) return;
+  const msg = (t) => { const m = $('#surfMsg'); if (m && my === seq) m.textContent = t; };
   try {
-    const s = await GCTrack.surfaceAll(allTracks(r).map((t) => t.pts));
+    const s = await GCTrack.surfaceAll(allTracks(r).map((t) => t.pts), msg);
     if (my !== seq) return;
-    const w = $('.surf-wait'); if (w) w.outerHTML = surfaceHTML({ ...r, surface: s });
-    store.saveSurface(r.id, s).catch(() => {});
+    const box = $('#surfBox'); if (box) box.outerHTML = surfaceHTML({ ...r, surface: s });
+    if (canEdit(r) && r.reviewStatus !== 'rejected') store.saveSurface(r.id, s).catch((e) => console.warn('ferm: no s’ha pogut desar', e));
   } catch (e) {
-    const w = $('.surf-wait'); if (w && my === seq) w.outerHTML = '<p class="hint surf-later">Ara mateix no s’ha pogut consultar OpenStreetMap per calcular el ferm. Es tornarà a provar automàticament; també pots recarregar la fitxa d’aquí a una estona.</p>';
+    console.warn('ferm', e);
+    if (my !== seq) return;
+    const box = $('#surfBox'); if (!box) return;
+    if (canEdit(r)) box.outerHTML = `<section class="surf" id="surfBox"><h3>Ferm</h3><p class="hint surf-later">No s’ha pogut calcular el ferm: ${esc(e.message || String(e))}. Torna-ho a provar recarregant la fitxa d’aquí a una estona.</p></section>`;
+    else box.remove();
   }
 }
 function allTracks(r) {
@@ -674,14 +677,14 @@ async function form(id, my) {
   const surfJobs = new Map();
   const surfStart = (t) => {
     if (!t || DEMO || surfJobs.has(t)) return;
-    const job = GCTrack.surfaceOf(t.pts).then((x) => { job.res = x; return x; }, () => { job.failed = true; return null; });
+    const job = GCTrack.surfaceOf(t.pts).then((x) => { job.res = x; return x; }, (e) => { job.failed = e?.message || 'error'; return null; });
     surfJobs.set(t, job);
     job.then(() => $$(`[data-surf="${surfKey(t)}"]`).forEach((el) => { el.innerHTML = surfLine(job); }));
   };
   const surfKey = (t) => `${t.pts.length}-${(+t.pts[0][0]).toFixed(5)}-${(+t.pts[0][1]).toFixed(5)}`;
   const surfLine = (job) => {
     if (!job) return '';
-    if (job.failed) return 'No s’ha pogut calcular el ferm ara: es calcularà automàticament després de desar.';
+    if (job.failed) return `No s’ha pogut calcular el ferm ara (${esc(job.failed)}). Es tornarà a provar en obrir la fitxa.`;
     if (!job.res) return '<span class="surf-spin" aria-hidden="true"></span>Calculant el ferm…';
     const p = surfPct(job.res); if (!p) return '';
     return `<span class="surf-mini">${surfBar(job.res, p, ' sm')}</span>${SURF.filter(([k]) => p[k]).map(([k, l]) => `${l} ${p[k]} %`).join(' · ')}`;
@@ -1692,7 +1695,7 @@ function legalHTML() {
       <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
       <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
-      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. En penjar un track, el teu navegador envia el recorregut a OpenStreetMap (overpass-api.de) per calcular-ne el ferm.</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut a OpenStreetMap (overpass-api.de).</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
     <ul>

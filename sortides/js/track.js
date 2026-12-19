@@ -502,28 +502,47 @@ window.GCTrack = (() => {
     return 'nd';
   }
   const OVERPASS = 'https://overpass-api.de/api/interpreter';
-  async function overpassWays(pts) {
-    const keep = [];
-    for (const p of pts) { const l = keep[keep.length - 1]; if (!l || hav(l, p) * 1000 >= 50) keep.push(p); }
-    if (keep[keep.length - 1] !== pts[pts.length - 1]) keep.push(pts[pts.length - 1]);
-    const parts = [];
-    for (let i = 0; i < keep.length - 1; i += 250) {
-      const c = keep.slice(i, i + 251).map((p) => `${(+p[0]).toFixed(5)},${(+p[1]).toFixed(5)}`).join(',');
-      parts.push(`way[highway][highway!~"^(proposed|construction|abandoned|razed|platform|bus_stop|elevator|corridor|rest_area|services|raceway)$"](around:20,${c});`);
+  const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|pedestrian|cycleway|busway|road|track|path|footway|bridleway|steps|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
+  // El recorregut es parteix en trossos d'1,5 km com a màxim i es demanen els camins de cada rectangle (amb 30 m de marge).
+  // És una consulta molt més lleugera per al servidor que buscar «al voltant» de tota la línia.
+  function boxesOf(pts) {
+    const boxes = []; let cur = null;
+    for (const p of pts) {
+      const la = +p[0], lo = +p[1];
+      if (!cur) { cur = { s: la, n: la, w: lo, e: lo, lastLa: la, lastLo: lo }; continue; }
+      const s2 = Math.min(cur.s, la), n2 = Math.max(cur.n, la), w2 = Math.min(cur.w, lo), e2 = Math.max(cur.e, lo);
+      if (hav([s2, w2], [n2, e2]) > 1.5) { boxes.push(cur); cur = { s: Math.min(la, cur.lastLa), n: Math.max(la, cur.lastLa), w: Math.min(lo, cur.lastLo), e: Math.max(lo, cur.lastLo) }; }
+      else { cur.s = s2; cur.n = n2; cur.w = w2; cur.e = e2; }
+      cur.lastLa = la; cur.lastLo = lo;
     }
-    const q = `[out:json][timeout:40];(${parts.join('')});out tags geom;`;
+    if (cur) boxes.push(cur);
+    const m = 0.0003;
+    return boxes.map((b) => [b.s - m, b.w - m * 1.35, b.n + m, b.e + m * 1.35].map((x) => x.toFixed(5)).join(','));
+  }
+  async function overpassQuery(q, onStep) {
     let last = '';
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 35000);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
       try {
         const r = await fetch(OVERPASS, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ctl.signal });
         if (r.ok) { const j = await r.json(); return Array.isArray(j.elements) ? j.elements : []; }
-        last = 'Overpass ' + r.status;
-        if (r.status !== 429 && r.status !== 504) break;
-      } catch (e) { last = e.name === 'AbortError' ? 'temps esgotat' : String(e.message || e); } finally { clearTimeout(t); }
-      await new Promise((res) => setTimeout(res, 2500));
+        last = `el servidor ha respost ${r.status}`;
+        if (![429, 502, 503, 504].includes(r.status)) break;
+      } catch (e) {
+        last = e.name === 'AbortError' ? 'el servidor no ha respost a temps' : `no s’hi ha pogut connectar (${e.message || e})`;
+      } finally { clearTimeout(t); }
+      onStep?.('OpenStreetMap va carregat, ho tornem a provar…');
+      await new Promise((res) => setTimeout(res, 3000 * (attempt + 1)));
     }
-    throw new Error('No s’ha pogut consultar OpenStreetMap (' + last + ')');
+    throw new Error('OpenStreetMap: ' + last);
+  }
+  async function overpassWays(pts, onStep) {
+    const boxes = boxesOf(pts), ways = new Map();
+    for (let i = 0; i < boxes.length; i += 40) {
+      const q = `[out:json][timeout:60];(${boxes.slice(i, i + 40).map((b) => `way[highway~"^(${HW})$"](${b});`).join('')});out tags geom;`;
+      for (const w of await overpassQuery(q, onStep)) ways.set(w.id, w);
+    }
+    return [...ways.values()];
   }
   function measureSurface(pts, ways, step = 20, maxDist = 20) {
     const res = { asfalt: 0, pista: 0, corriol: 0, nd: 0 };
@@ -561,12 +580,20 @@ window.GCTrack = (() => {
     for (const k of Object.keys(res)) res[k] = Math.round(res[k]);
     return res;
   }
-  // Ferm d'un track (punts [lat, lon, ele])
-  async function surfaceOf(pts) { return measureSurface(pts, await overpassWays(pts)); }
+  // Ferm d'un track (punts [lat, lon, ele]). Es guarda 30 dies al navegador perquè no calgui tornar-lo a demanar.
+  const cacheKey = (pts) => { let h = 0; for (let i = 0; i < pts.length; i += Math.max(1, Math.floor(pts.length / 200))) h = (h * 31 + Math.round(pts[i][0] * 1e5) + Math.round(pts[i][1] * 1e5)) | 0;
+    return `gc-ferm-v2:${pts.length}:${h}`; };
+  async function surfaceOf(pts, onStep) {
+    const k = cacheKey(pts);
+    try { const c = JSON.parse(localStorage.getItem(k) || 'null'); if (c && Date.now() - c.t < 30 * 864e5) return c.r; } catch (e) { /* sense memòria del navegador */ }
+    const r = measureSurface(pts, await overpassWays(pts, onStep));
+    try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), r })); } catch (e) { /* ple o no disponible */ }
+    return r;
+  }
   // Ferm de tots els tracks d'una sortida, en el format que es desa a la base de dades
-  async function surfaceAll(list) {
+  async function surfaceAll(list, onStep) {
     const tracks = [];
-    for (const pts of list) tracks.push(await surfaceOf(pts));
+    for (let i = 0; i < list.length; i++) { if (list.length > 1) onStep?.(`Calculant el ferm del track ${i + 1} de ${list.length}…`); tracks.push(await surfaceOf(list[i], onStep)); }
     const total = { asfalt: 0, pista: 0, corriol: 0, nd: 0 };
     tracks.forEach((t) => Object.keys(total).forEach((k) => { total[k] += t[k]; }));
     return { v: 1, at: new Date().toISOString(), tracks, total };
