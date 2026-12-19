@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pàgina no trobada | Gravel Catalunya</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a0e17">
+  <link rel="icon" href="/img/favicon.png" sizes="32x32">
+  <!-- Si el navegador no executa JavaScript, torna a l'inici igualment al cap de 4 segons -->
+  <meta http-equiv="refresh" content="4; url=/">
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
+      font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; color: #0a0e17; text-align: center;
+      background: linear-gradient(rgba(248,250,252,.92), rgba(248,250,252,.92)), url('/img/topo.jpg') center / cover no-repeat #f8fafc; }
+    main { max-width: 460px; background: #fff; border: 2px solid #e2e8f0; border-radius: 24px; padding: 36px 28px; box-shadow: 0 20px 40px -20px rgba(10,14,23,.35); }
+    img { height: 56px; width: auto; }
+    h1 { font-family: "Montserrat", ui-sans-serif, system-ui, sans-serif; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 1.8rem; margin: 18px 0 8px; }
+    p { color: #475569; font-weight: 600; line-height: 1.5; margin: 0 0 20px; }
+    a.btn { display: inline-block; background: #2cbdb0; color: #0a0e17; font-family: "Montserrat", sans-serif; font-weight: 900; font-size: .75rem;
+      text-transform: uppercase; letter-spacing: .08em; text-decoration: none; padding: 14px 22px; border-radius: 12px; }
+    a.btn:hover { background: #21968b; color: #fff; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/img/logo.png" alt="Gravel Catalunya">
+    <h1>Aquest camí no existeix</h1>
+    <p>La pàgina que busques no hi és o ha canviat d’adreça. Et portem a l’inici en uns segons…</p>
+    <a class="btn" id="go" href="/">Torna a l’inici</a>
+  </main>
+  <script>
+    // Les adreces antigues de l'app de sortides van a l'app; la resta, a l'inici de la web
+    (function () {
+      var dest = /^\/sortides(\/|$)/.test(location.pathname) ? '/sortides/' : '/';
+      document.getElementById('go').setAttribute('href', dest);
+      setTimeout(function () { location.replace(dest); }, 2500);
+    })();
+  </script>
+</body>
+</html>
