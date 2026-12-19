@@ -443,8 +443,8 @@ async function home(my, collab = false) {
         <div class="filters" role="group" aria-label="Filtres">
           <div class="chips"><button class="chip" data-prov="" aria-pressed="${!filt.prov}">Totes</button>
           ${PROV.map((p) => `<button class="chip" data-prov="${esc(p)}" aria-pressed="${filt.prov === p}">${p}</button>`).join('')}</div>
-          <select id="provF" class="prov-select" aria-label="Filtra per província"><option value="">Província</option>${PROV.map((p) => `<option ${filt.prov === p ? 'selected' : ''}>${p}</option>`).join('')}</select>
-          <select id="levF" aria-label="Filtra per dificultat"><option value="">Qualsevol nivell</option>${LEV.map((l, i) => `<option value="${i}" ${filt.lev === String(i) ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <span class="sel prov-select${filt.prov ? ' on' : ''}"><select id="provF" aria-label="Filtra per província"><option value="">Província</option>${PROV.map((p) => `<option ${filt.prov === p ? 'selected' : ''}>${p}</option>`).join('')}</select></span>
+          <span class="sel${filt.lev ? ' on' : ''}"><select id="levF" aria-label="Filtra per dificultat"><option value="">Tots els nivells</option>${LEV.map((l, i) => `<option value="${i}" ${filt.lev === String(i) ? 'selected' : ''}>${l}</option>`).join('')}</select></span>
         </div></div>
       ${loadErr ? `<div class="empty" style="margin-top:18px"><p style="margin:0 0 12px">No s’han pogut carregar les sortides. ${esc(errText(loadErr))}</p><button class="btn" id="retryHome">Torna-ho a provar</button></div>` : up.length ? groups : `<div class="empty" style="margin-top:18px">${upAll.length ? 'Cap sortida prevista coincideix amb aquests filtres.' : collab ? 'Ara mateix no hi ha cap esdeveniment previst. Aviat n’hi haurà!' : 'Encara no hi ha sortides previstes.'}${active() && !collab ? ' Per què no en proposes una?' : ''}</div>`}
       ${past.length ? `<details class="past"><summary>${collab ? 'Esdeveniments recents' : 'Sortides recents'} (${past.length})</summary><div class="grid">${past.map((r) => rideCard(r, true)).join('')}</div></details>` : ''}

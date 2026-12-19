@@ -1218,3 +1218,22 @@ details.fold[open] .wx-hint{display:none}
 details.fold[open] .fold-body{margin-top:14px}
 @media (prefers-reduced-motion:reduce){details.fold > summary::after{transition:none}}
 .people-hint{margin:.4rem 0 0;font-size:.85rem;color:var(--muted)}
+
+/* Desplegables dels filtres (nivell i, en mòbil, província): mateix estil que les pastilles */
+.filters .sel{position:relative;display:inline-flex;align-items:center}
+.filters .sel.prov-select{display:none}
+.filters .sel select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--muted);
+  border-radius:999px;padding:8px 34px 8px 14px;cursor:pointer;font:700 .68rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase;
+  min-height:0;width:auto;field-sizing:content;transition:border-color .15s,color .15s,background .15s}
+.filters .sel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;margin-top:-5px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+  transform:rotate(45deg);color:var(--muted);pointer-events:none;transition:color .15s}
+.filters .sel:hover select{color:var(--ink);border-color:var(--ink)}
+.filters .sel:hover::after{color:var(--ink)}
+.filters .sel.on select{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filters .sel.on::after{color:var(--bg)}
+.filters .sel select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.filters .sel option{text-transform:none;letter-spacing:0;font:500 .95rem/1.3 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:var(--surface)}
+@media (max-width:767px){
+  .filters .sel,.filters .sel.prov-select{display:flex;width:100%}
+  .filters .sel select{width:100%;field-sizing:fixed;min-height:44px;border-radius:12px;font-size:.72rem;padding:8px 34px 8px 14px}
+}
