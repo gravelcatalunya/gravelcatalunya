@@ -135,7 +135,9 @@ window.createSupabaseStore = function (cfg) {
       ride.participants = []; ride.comments = []; ride.perks = null;
       if (loggedIn) {
         const [s, c, pk] = await Promise.all([
-          sb.from('signups').select('user_id,created_at,profile:profiles!signups_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
+          sb.from('signups').select('user_id,created_at,absent,profile:profiles!signups_user_id_fkey(username)').eq('ride_id', r.id).order('created_at')
+            // Si encara no s'ha executat la migració de les medalles, es llegeixen sense l'assistència
+            .then((res) => (res.error?.code === '42703' ? sb.from('signups').select('user_id,created_at,profile:profiles!signups_user_id_fkey(username)').eq('ride_id', r.id).order('created_at') : res)),
           sb.from('comments').select('id,body,created_at,edited_at,user_id,parent_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at')
             // Si encara no s'ha executat la migració de les respostes, es llegeixen sense
             .then((res) => (res.error?.code === '42703' ? sb.from('comments').select('id,body,created_at,edited_at,user_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at') : res)),
@@ -144,7 +146,7 @@ window.createSupabaseStore = function (cfg) {
         ]);
         const p = pk.error ? null : pk.data;
         if (p) ride.perks = { title: p.title, partner: p.partner || '', note: p.note || '', items: Array.isArray(p.items) ? p.items : [] };
-        ride.participants = ok(s).map((x) => ({ id: x.user_id, name: x.profile?.username || '' }));
+        ride.participants = ok(s).map((x) => ({ id: x.user_id, name: x.profile?.username || '', absent: !!x.absent }));
         // Sense la columna de respostes (migració pendent) no s'ofereix el botó de respondre
         ride.noReplies = !!(c.data && c.data.length && !('parent_id' in c.data[0]));
         ride.comments = ok(c).map((x) => ({ id: x.id, parentId: x.parent_id || null, userId: x.user_id, name: x.profile?.username || '', text: x.body, at: x.created_at, editedAt: x.edited_at }));
@@ -169,6 +171,14 @@ window.createSupabaseStore = function (cfg) {
     async removeGpx(path) { if (path) await sb.storage.from(GPX).remove([path]); },
     // period: '12m' (últims 12 mesos), un any ('2026') o 'all' (des del principi)
     async adminStats(period = '12m') { return ok(await sb.rpc('admin_stats', { period })); },
+    // Medalles de l'any (calculades a la base de dades) i correccions manuals de l'administració
+    async userMedals(username, year = null) { return ok(await sb.rpc('user_medals', { p_username: username, p_year: year })); },
+    async setMedal(username, year, code, state, note = null) { ok(await sb.rpc('medal_set', { p_username: username, p_year: year, p_code: code, p_state: state, p_note: note })); },
+    // Assistència: només qui organitza o l'administració, i un cop començada la sortida (ho comprova la base de dades)
+    async setAbsent(rideId, userId, absent) {
+      const r = ok(await sb.from('signups').update({ absent: !!absent }).eq('ride_id', rideId).eq('user_id', userId).select('user_id'));
+      if (!r.length) throw new Error('No permès.');
+    },
     async profileStats(username) { return ok(await sb.rpc('profile_stats', { p_username: username })); },
     async saveRide(d, id, meId) {
       const row = {

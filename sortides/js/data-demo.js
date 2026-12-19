@@ -1,7 +1,7 @@
 // Capa de dades de demostració: imita Supabase però desa al navegador.
 // Serveix per provar l’app sense configurar res.
 window.createDemoStore = function () {
-  const KEY = 'gc-sortides-demo-v14';
+  const KEY = 'gc-sortides-demo-v15';
   const uid = () => Math.random().toString(36).slice(2, 10);
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (days, h, m) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -71,6 +71,8 @@ window.createDemoStore = function () {
       r({ date: iso(17, 7, 30), title: 'Serra del Montsec des d’Àger', description: 'Etapa llarga i exigent amb pujada per pista i baixada tècnica cap al pantà de Canelles. Aigua per a tot el dia: no hi ha fonts fiables.', image: scene('#A7B8D6', '#E4E9F2', '#7D7A86', '#5E5C68', '#403F49', '#FCE9C2'), organizerId: 'u2', track: 'https://www.komoot.com', start: 'Àger', cancelled: true, cancelReason: 'Previsió de pluja forta i vent a la serra. La tornarem a programar d’aquí a unes setmanes.', province: 'Lleida', level: 3 }),
       r({ date: iso(31, 8, 0), title: 'Pirinexus en tres etapes', description: 'Bikepacking per la Pirinexus amb nit a Prats de Molló. Cal portar alforges i sac de dormir. Ritme alt i molt desnivell: només amb experiència en rutes llargues.', image: scene('#C9D9EC', '#F1F5FA', '#7593AE', '#58758F', '#3D566C', '#FFFFFF'), organizerId: 'u1', track: '', trackSoon: true, start: 'Estació de Girona', province: 'Fora de Catalunya', level: 4 }),
       r({ date: iso(-9, 9, 0), title: 'Delta de l’Ebre en pla', description: 'Sortida de descoberta per les pistes dels arrossars i les llacunes.', image: scene('#F2D6A8', '#FBEEDC', '#B9A36A', '#8E8B54', '#6A7440', '#FFF6DE'), organizerId: 'u3', track: 'https://www.komoot.com', trackData: synth(40.72, 0.72, 6, 2, 4, 6), start: 'Deltebre', province: 'Tarragona', level: 0, participants: ['u3', 'u2'], comments: [{ id: 'c1', userId: 'u2', text: 'Quin vent de cara a la tornada! Bona sortida igualment.', at: iso(-8, 18, 0) }] }),
+      r({ date: iso(-6, 8, 30), title: 'Collserola de punta a punta', description: 'Sortida social per les pistes de Collserola, de Sant Cugat a Vallvidrera.', image: scene('#C9D8B6', '#EEF3E6', '#7E9A5E', '#5E7A42', '#3F5A2E', '#F4F8EE'), organizerId: 'u1', track: 'https://www.komoot.com', trackData: synth(41.43, 2.1, 7, 300, 120, 8), start: 'Sant Cugat', province: 'Barcelona', level: 1, participants: ['u1', 'u2', 'u3'], absent: ['u3'], comments: [] }),
+      r({ date: iso(-4, 8, 0), endDate: ymd(iso(-4, 8, 0), 1), title: 'Bikepacking per l’Empordà', description: 'Dos dies de bikepacking entre les Gavarres i la Costa Brava.', image: scene('#BFD7E6', '#EAF3F8', '#6E9AB4', '#4F7A94', '#33586E', '#F2F8FB'), organizerId: 'u2', track: 'https://www.komoot.com', trackData: synth(41.95, 3.0, 12, 100, 200, 9), start: 'Girona', province: 'Girona', level: 2, participants: ['u2', 'u1'], comments: [] }),
     ];
     rides[2].collab = true;
     // Exemples de moderació: una proposta pendent de revisió i una col·laboració amagada
@@ -247,7 +249,7 @@ window.createDemoStore = function () {
       // A la demo el ferm és d'exemple (a l'app real es calcula amb OpenStreetMap en triar el GPX)
       if (r.trackData && !r.surface) { r.surface = demoSurface(r); try { save(); } catch (e) { /* si el navegador va ple, es queda només en memòria */ } }
       const ride = mapRide(r);
-      ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
+      ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p), absent: (r.absent || []).includes(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
       ride.perks = active() && r.perks ? JSON.parse(JSON.stringify(r.perks)) : null;
       return wait(ride);
@@ -282,11 +284,45 @@ window.createDemoStore = function () {
         totals: { users: S.users.length, newUsers: months.reduce((t, m) => t + m.newUsers, 0), rides: months.reduce((t, m) => t + m.rides, 0), signups: months.reduce((t, m) => t + m.signups, 0), cancelled: S.rides.filter((r) => r.cancelled).length,
           km: rr.filter((r) => new Date(r.date) < now).reduce((t, r) => t + (r.trackData?.km || 0), 0) } });
     },
+    // Medalles de l'any: el mateix càlcul que fa la base de dades
+    async userMedals(username, year = null) {
+      if (!active()) deny('Cal haver entrat.');
+      const u = S.users.find((x) => x.username === username && (!x.blocked || isAdmin())); if (!u) return wait(null);
+      const y = year || new Date().getFullYear(), now = new Date();
+      const valid = S.rides.filter((r) => (r.reviewStatus || 'published') === 'published' && !r.hidden && !r.cancelled && !r.collab
+        && new Date(r.date) <= now && new Date(r.date).getFullYear() === y);
+      const went = (r, id) => r.participants.includes(id) && !(r.absent || []).includes(id);
+      const part = valid.filter((r) => went(r, u.id));
+      const days = (r) => (r.endDate ? Math.round((new Date(r.endDate) - new Date(r.date.slice(0, 10))) / 864e5) + 1 : 1);
+      const km = Math.round(part.reduce((t, r) => t + Math.min(r.trackData?.km || 0, 300 * days(r)), 0));
+      const org = valid.filter((r) => r.organizerId === u.id && r.participants.some((p) => p !== u.id && went(r, p))).length;
+      const prov = new Set(part.map((r) => r.province).filter((p) => ['Barcelona', 'Girona', 'Lleida', 'Tarragona'].includes(p))).size;
+      const vals = { debutant: [part.length, 1], rodador: [part.length, 5], pioner: [org, 1], guia: [org, 5], tracador: [org, 10], referent: [org, 15],
+        bikepacker: [part.filter((r) => r.endDate).length, 1], rodamon: [prov, 4], volta: [km, 1000] };
+      S.medalOv = S.medalOv || {};
+      return wait({ year: y, medals: Object.entries(vals).map(([code, [progress, goal]]) => {
+        const o = S.medalOv[`${u.id}|${y}|${code}`];
+        return { code, progress, goal, earned: o ? o === 'grant' : progress >= goal, override: isAdmin() ? o || null : null };
+      }) });
+    },
+    async setMedal(username, year, code, state) {
+      if (!isAdmin()) deny('No permès.');
+      const u = S.users.find((x) => x.username === username); if (!u) deny('Aquest perfil no existeix');
+      S.medalOv = S.medalOv || {}; const k = `${u.id}|${year}|${code}`;
+      if (state === 'auto') delete S.medalOv[k]; else S.medalOv[k] = state;
+      logAdd('medal_set', 'medal', u.id, u.username, { year, code, state }); save(); return wait();
+    },
+    async setAbsent(rideId, userId, absent) {
+      const me = active(), r = S.rides.find((x) => x.id === rideId);
+      if (!me || !r || new Date(r.date) > new Date() || !(isAdmin() || r.organizerId === me.id)) deny('No permès.');
+      r.absent = (r.absent || []).filter((p) => p !== userId); if (absent) r.absent.push(userId);
+      save(); return wait();
+    },
     async profileStats(username) {
       if (!active()) deny('Cal haver entrat.');
       const u = S.users.find((x) => x.username === username && !x.blocked); if (!u) return wait(null);
       const now = new Date(), mine = S.rides.filter((r) => !r.cancelled && r.participants.includes(u.id));
-      const done = mine.filter((r) => new Date(r.date) < now).sort((a, b) => new Date(b.date) - new Date(a.date));
+      const done = mine.filter((r) => new Date(r.date) < now && !(r.absent || []).includes(u.id)).sort((a, b) => new Date(b.date) - new Date(a.date));
       const provinces = {}; done.forEach((r) => { provinces[r.province] = (provinces[r.province] || 0) + 1; });
       return wait({ username: u.username, since: u.since || '2024-03-12T10:00:00Z', done: done.length,
         km: done.reduce((n, r) => n + (r.trackData?.km || 0), 0), up: done.reduce((n, r) => n + (r.trackData?.up || 0), 0),

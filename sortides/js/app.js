@@ -6,6 +6,20 @@ const store = (CFG.SUPABASE_URL && window.supabase && window.createSupabaseStore
 const DEMO = store.mode === 'demo';
 
 const PROV = ['Barcelona', 'Tarragona', 'Lleida', 'Girona', 'Fora de Catalunya'];
+// Medalles: l'administració les pot desactivar per a tothom (app_settings, clau «medals»)
+const medalsEnabled = async () => { try { const v = await store.getSetting('medals'); return !(v && v.enabled === false); } catch (e) { return true; } };
+// Medalles anuals (es calculen a la base de dades; aquí només hi ha els textos)
+const MEDALS = [
+  { code: 'debutant', icon: '🌱', name: 'Debutant', how: 'Participa en la teva primera sortida social de l’any.', unit: ['sortida', 'sortides'] },
+  { code: 'rodador', icon: '🚴', name: 'Rodador/a', how: 'Participa en cinc sortides socials durant l’any.', unit: ['sortida', 'sortides'] },
+  { code: 'pioner', icon: '🚩', name: 'Pioner/a', how: 'Organitza la teva primera sortida social de l’any.', unit: ['organitzada', 'organitzades'] },
+  { code: 'guia', icon: '🧭', name: 'Guia', how: 'Organitza cinc sortides socials durant l’any.', unit: ['organitzada', 'organitzades'] },
+  { code: 'tracador', icon: '🗺️', name: 'Traçador/a de camins', how: 'Organitza deu sortides socials durant l’any.', unit: ['organitzada', 'organitzades'] },
+  { code: 'referent', icon: '🏆', name: 'Referent', how: 'Organitza quinze sortides socials durant l’any.', unit: ['organitzada', 'organitzades'] },
+  { code: 'bikepacker', icon: '🏕️', name: 'Bikepacker', how: 'Participa en una sortida de bikepacking (de més d’un dia) durant l’any.', unit: ['bikepacking', 'bikepackings'] },
+  { code: 'rodamon', icon: '🌍', name: 'Rodamón', how: 'Participa en almenys una sortida a cadascuna de les quatre províncies: Barcelona, Girona, Lleida i Tarragona.', unit: ['província', 'províncies'] },
+  { code: 'volta', icon: '🏁', name: 'Volta a Catalunya', how: 'Recorre 1.000 km sumant les sortides socials de l’any.', unit: ['km', 'km'] },
+];
 const LEV = ['Fàcil', 'Moderat', 'Difícil', 'Molt difícil', 'Només experts/es'];
 const MONTHS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
 const MSHORT = ['gen', 'febr', 'març', 'abr', 'maig', 'juny', 'jul', 'ag', 'set', 'oct', 'nov', 'des'];
@@ -96,6 +110,8 @@ let ME = null;
 const active = () => (ME && !ME.blocked ? ME : null);
 const isAdmin = () => active()?.role === 'admin';
 const canEdit = (r) => !!active() && (isAdmin() || r.organizerId === ME.id);
+// Després de començar una sortida social, qui l'organitza o l'administració marca qui no s'hi va presentar
+const attendEditable = (r) => canEdit(r) && !r.cancelled && !r.collab && new Date(r.date) <= new Date();
 const roleLabel = (r) => (r === 'admin' ? 'Administració' : 'Persona registrada');
 const orgName = (r) => r.organizerName || 'Compte esborrat';
 const rideKey = (r) => r.slug || r.id;
@@ -116,6 +132,8 @@ function errText(e) {
   if (code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'S’han enviat massa correus en poca estona. Torna-ho a provar d’aquí a una hora.';
   // Falta executar alguna migració a Supabase (taula o columna que encara no existeix)
   if (code === 'PGRST205' || code === 'PGRST204' || code === '42P01' || code === '42703') { const what = (m.match(/'([a-z_]{1,40})' column of '([a-z_]{1,40})'/) || m.match(/column ([a-z_.]{1,60}) does not exist/) || m.match(/table '(?:public\.)?([a-z_]{1,40})'/) || []).slice(1).filter(Boolean).reverse().join('.'); return isAdmin() ? `A la base de dades li falta una actualització${what ? ' (' + what + ')' : ''}: executa les migracions pendents de la carpeta supabase al SQL Editor (codi: ${code}).` : 'Aquesta secció encara no està disponible. Torna-ho a provar més tard.'; }
+  if (/ride_locked/.test(m)) return 'Aquesta sortida ja s’ha fet: no se’n pot canviar la data, els quilòmetres ni la província, ni tornar-la a activar. Si cal corregir-ho, escriu a l’administració.';
+  if (/ride_past_date/.test(m)) return 'La data de la sortida ha de ser posterior a ara.';
   if (/comment_blocked/.test(m)) return 'El comentari conté paraules que no estan permeses. Revisa’l, si us plau.';
   if (/comment_spam/.test(m)) return 'Sembla spam: com a màxim un enllaç per comentari (els comptes nous encara no en poden posar) i sense caràcters repetits.';
   if (/comment_duplicate/.test(m)) return 'Ja has enviat aquest mateix comentari fa poc.';
@@ -576,7 +594,9 @@ async function detail(id, my) {
       <aside class="dside">
         <div class="card"><h2>Inscrits/es</h2>
           <div class="count"><b>${r.count}</b><span>${r.cancelled ? (r.count === 1 ? 'persona apuntada' : 'persones apuntades') : open ? (r.count === 1 ? 'persona hi va' : 'persones hi van') : (r.count === 1 ? 'persona hi va anar' : 'persones hi van anar')}</span></div>
-          ${ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
+          ${ME && r.participants.length && attendEditable(r) ? `<p class="hint att-hint">Desmarca qui no s’hi va presentar: la resta compta com a sortida feta.</p>
+            <ul class="people att-list">${r.participants.map((p) => `<li>${p.name ? `<a href="#perfil-${esc(p.name)}">${esc(p.name)}</a>` : '<span>Compte esborrat</span>'}<button type="button" class="att${p.absent ? ' off' : ''}" data-att="${esc(p.id)}" aria-pressed="${!p.absent}" title="${p.absent ? 'Marca que sí que hi va anar' : 'Marca que no s’hi va presentar'}">${p.absent ? '✗ No hi va anar' : '✓ Hi va anar'}</button></li>`).join('')}</ul>`
+          : ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
           ${!ME && r.count ? '<p class="hint people-hint">Entra o registra’t per veure qui hi va.</p>' : ''}
           ${joinHtml}</div>
         ${perksHTML(r)}
@@ -677,6 +697,16 @@ async function detail(id, my) {
   }));
   $('#delRide')?.addEventListener('click', () => deleteRide(r));
   $('#shareRide').addEventListener('click', () => openShare(r));
+  $$('[data-att]').forEach((b) => b.addEventListener('click', async () => {
+    const p = r.participants.find((x) => x.id === b.dataset.att); if (!p) return;
+    const absent = !p.absent; b.disabled = true;
+    try {
+      await store.setAbsent(r.id, p.id, absent); p.absent = absent;
+      b.classList.toggle('off', absent); b.setAttribute('aria-pressed', String(!absent));
+      b.textContent = absent ? '✗ No hi va anar' : '✓ Hi va anar';
+      b.title = absent ? 'Marca que sí que hi va anar' : 'Marca que no s’hi va presentar';
+    } catch (err) { toast(errText(err)); } finally { b.disabled = false; }
+  }));
   $('#icsRide')?.addEventListener('click', () => { downloadText(icsFor(r), 'text/calendar;charset=utf-8', `${rideKey(r)}.ics`); toast('Obre el fitxer per afegir la sortida al calendari.'); });
   $('#gpxRide')?.addEventListener('click', () => downloadGpx(r));
   $('#cancelRide')?.addEventListener('click', () => openCancel(r));
@@ -1280,6 +1310,7 @@ const ADM_ICONS = {
   anul: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   historial: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
   estat: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  medalles: '<circle cx="12" cy="15" r="5.5"/><path d="M8.5 3.5 10.5 9.8M15.5 3.5 13.5 9.8M8 3.5h8"/><path d="m12 12.6.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>',
   missatges: '<path d="M3.5 6.5h17v11h-17z"/><path d="M3.5 7l8.5 6.5L20.5 7"/>',
   cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
@@ -1292,8 +1323,8 @@ function admHead(title, sub) {
 async function admin(my, sec = '') {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
   // Pantalla d’inici: ginys amb les xifres clau i la graella d’icones
-  const [users, rides, mod, views, words, status, msgs] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
-    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null), (store.adminMessages ? store.adminMessages(null, 40) : Promise.resolve([])).catch(() => [])]);
+  const [users, rides, mod, views, words, status, msgs, medalsOn] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
+    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null), (store.adminMessages ? store.adminMessages(null, 40) : Promise.resolve([])).catch(() => []), medalsEnabled()]);
   if (my !== seq) return;
   const pending = mod.filter((r) => r.reviewStatus === 'pending').length;
   const hidden = mod.filter((r) => r.hidden).length;
@@ -1327,6 +1358,7 @@ async function admin(my, sec = '') {
         ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
         ${app('colaboracions', 'Avantatges', '#avantatges', { n: collabs, title: `${collabs} esdeveniment${collabs === 1 ? '' : 's'} amb avantatges previst${collabs === 1 ? '' : 's'}` })}
         ${(() => { const m7 = msgs.filter((m) => Date.now() - new Date(m.at) < 7 * 864e5).length; return app('missatges', 'Missatges', '#administracio-missatges', { n: m7, title: `${m7} missatge${m7 === 1 ? '' : 's'} a persones inscrites els últims 7 dies` }); })()}
+        ${app('medalles', 'Medalles', '#administracio-medalles', medalsOn ? { title: 'Medalles visibles per a tothom' } : { alert: true, n: '!', title: 'Les medalles estan ocultes per a tothom' })}
         ${app('historial', 'Historial', '#administracio-historial', { title: 'Qui ha fet cada canvi d’administració, i quan' })}
         ${app('estat', 'Estat', '#administracio-estat', status ? { n: issues, alert: issues > 0, ok: !issues, title: issues ? `${issues} aspecte${issues > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament' } : { title: 'Estat del sistema' })}
         ${app('proposa', 'Nova sortida', '#proposa')}
@@ -1696,6 +1728,7 @@ function logText(e) {
     case 'shop_add': return `ha afegit l’establiment <b>${esc(e.label)}</b> a Avantatges`;
     case 'shop_edit': return `ha editat l’establiment <b>${esc(e.label)}</b>`;
     case 'shop_delete': return `ha esborrat l’establiment <b>${esc(e.label)}</b>`;
+    case 'medal_set': { const md = MEDALS.find((x) => x.code === d.code); return `${d.state === 'grant' ? 'ha concedit' : d.state === 'revoke' ? 'ha retirat' : 'ha tornat al càlcul automàtic'} la medalla <b>${esc(md ? md.name : d.code)}</b> ${d.year ? `(${esc(String(d.year))}) ` : ''}a ${user()}`; }
     case 'export': return e.kind === 'ride' ? `ha descarregat la llista de persones inscrites de ${ride()}` : (e.label === 'usuaris' ? 'ha descarregat la llista de persones registrades' : 'ha descarregat les estadístiques');
     default: return esc(e.action);
   }
@@ -1733,6 +1766,26 @@ async function admHistory(my, box) {
     const b = e.target.closest('#logMore'); if (!b) return;
     await busy(b, async () => {
       try { const next = await store.adminLog(items[items.length - 1].id, 80); items = items.concat(next); more = next.length === 80; draw(); } catch (err) { toast(errText(err)); }
+    });
+  });
+}
+
+/* ---------- Medalles: activar o desactivar-les per a tothom ---------- */
+async function admMedals(my, box) {
+  const on = await medalsEnabled();
+  if (my !== seq) return;
+  box.innerHTML = `${admHead('Medalles', 'Les medalles anuals que surten al perfil de cada persona. Es calculen soles i es reinicien cada 1 de gener.')}
+    <div class="mdl-admin">
+      <div class="mdl-state ${on ? 'on' : 'off'}"><span class="mdl-dot" aria-hidden="true"></span><div><b>${on ? 'Visibles per a tothom' : 'Ocultes per a tothom'}</b>
+        <p>${on ? 'Cada persona veu les seves medalles i les de la resta als perfils.' : 'Ningú no les veu. Només l’administració les continua veient als perfils, marcades com a ocultes. No es perd cap dada: en tornar-les a activar, tot torna a sortir tal com estava.'}</p></div></div>
+      <button type="button" class="btn ${on ? 'ghost danger' : ''}" id="mdlToggle">${on ? '🙈 Oculta les medalles' : '👁️ Mostra les medalles'}</button>
+      <ul class="mdl-list">${MEDALS.map((d) => `<li><span aria-hidden="true">${d.icon}</span><div><b>${esc(d.name)}</b><span>${esc(d.how)}</span></div></li>`).join('')}</ul>
+      <p class="hint">Per concedir o retirar una medalla a una persona concreta, obre el seu perfil: sota cada medalla hi ha un selector només per a l’administració.</p>
+    </div>`;
+  $('#mdlToggle').addEventListener('click', async (e) => {
+    await busy(e.currentTarget, async () => {
+      try { await store.setSetting('medals', { enabled: !on }); toast(on ? 'Medalles ocultes per a tothom.' : 'Medalles visibles per a tothom.'); route(true); }
+      catch (err) { toast(errText(err)); }
     });
   });
 }
@@ -1857,7 +1910,7 @@ async function admStatus(my, box) {
   });
 }
 
-const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, missatges: admMessages, estat: admStatus };
+const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, missatges: admMessages, medalles: admMedals, estat: admStatus };
 
 /* ---------------- Perfil ---------------- */
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString('ca', { maximumFractionDigits: d });
@@ -1882,10 +1935,45 @@ async function profile(username, my) {
       <div><b>${fmtNum(st.organized)}</b>sortides organitzades</div>
     </div>
     ${provs.length ? `<div class="pprov">${provs.map(([p, n]) => `<span class="tagl">${esc(p)} <b>${n}</b></span>`).join('')}</div>` : ''}
+    <section class="card mdl-card" id="medals" aria-labelledby="mdlH"><div class="mdl-head"><h2 id="mdlH">Medalles ${new Date().getFullYear()}</h2><span class="hint">Es reinicien cada 1 de gener</span></div><div class="mdl-grid"><p class="muted">Carregant…</p></div></section>
     <div class="pcols">
       <section class="card"><h2>Properes sortides</h2>${list(st.upcoming || [], false)}</section>
       <section class="card"><h2>Darreres sortides</h2>${list(st.recent || [], true)}</section>
     </div></div>`;
+  loadMedals(st.username, my);
+}
+
+async function loadMedals(username, my) {
+  const box = $('#medals .mdl-grid'); if (!box) return;
+  const on = await medalsEnabled();
+  if (my !== seq || !$('#medals')) return;
+  if (!on && !isAdmin()) { $('#medals').remove(); return; }
+  if (!on) $('#medals .mdl-head h2').insertAdjacentHTML('beforeend', ' <span class="mdl-off">Ocultes per a tothom</span>');
+  let data;
+  try { data = store.userMedals ? await store.userMedals(username) : null; } catch (e) { data = null; }
+  if (my !== seq || !$('#medals')) return;
+  if (!data?.medals) { box.innerHTML = '<p class="muted">Les medalles encara no estan disponibles.</p>'; return; }
+  const byCode = Object.fromEntries(data.medals.map((m) => [m.code, m]));
+  const won = data.medals.filter((m) => m.earned).length;
+  $('#medals .mdl-head .hint').textContent = `${won} de ${MEDALS.length} aconseguides · es reinicien cada 1 de gener`;
+  box.innerHTML = MEDALS.map((d) => {
+    const m = byCode[d.code] || { progress: 0, goal: 1, earned: false };
+    const prog = Math.min(Number(m.progress) || 0, Number(m.goal) || 1), goal = Number(m.goal) || 1;
+    const unit = d.code === 'volta' ? 'km' : (goal === 1 ? d.unit[0] : d.unit[1]);
+    return `<div class="mdl${m.earned ? ' won' : ''}">
+      <div class="mdl-ico" aria-hidden="true">${d.icon}</div>
+      <div class="mdl-txt"><b>${esc(d.name)}</b>
+        ${m.earned ? '<span class="mdl-ok">✓ Aconseguida</span>' : `<span class="mdl-bar" role="img" aria-label="${fmtNum(prog)} de ${fmtNum(goal)} ${unit}"><i style="width:${(prog / goal * 100).toFixed(0)}%"></i></span><span class="mdl-prog">${fmtNum(prog)} / ${fmtNum(goal)} ${unit}</span>`}
+        <p>${esc(d.how)}</p>
+        ${isAdmin() ? `<label class="mdl-adm"><span>Administració:</span><select data-mdl="${d.code}" aria-label="Correcció manual de la medalla ${esc(d.name)}">
+          <option value="auto"${!m.override ? ' selected' : ''}>Automàtica</option><option value="grant"${m.override === 'grant' ? ' selected' : ''}>Concedida a mà</option><option value="revoke"${m.override === 'revoke' ? ' selected' : ''}>Retirada a mà</option></select></label>` : ''}
+      </div></div>`;
+  }).join('') + '<p class="hint mdl-foot">Compten les sortides socials que ja s’han fet (no les d’Avantatges) i on la persona hi va anar. Les sortides organitzades compten si hi va anar almenys una altra persona.</p>';
+  $$('[data-mdl]', box).forEach((sel) => sel.addEventListener('change', async () => {
+    sel.disabled = true;
+    try { await store.setMedal(username, data.year, sel.dataset.mdl, sel.value); toast('Medalla actualitzada.'); loadMedals(username, my); }
+    catch (err) { toast(errText(err)); sel.disabled = false; }
+  }));
 }
 
 /* Gràfics de barres senzills (un sol color, sense llibreries) */
