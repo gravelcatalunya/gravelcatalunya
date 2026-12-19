@@ -503,7 +503,8 @@ window.GCTrack = (() => {
   }
   // Servidors públics d'OpenStreetMap (Overpass). Es pregunta al primer i, si en pocs segons no respon,
   // també als altres: el primer que contesta bé és el que val.
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass.osm.jp/api/interpreter'];
   const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|pedestrian|cycleway|busway|road|track|path|footway|bridleway|steps|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
   // El recorregut es parteix en trossos d'1,5 km com a màxim i es demanen els camins de cada rectangle (amb 30 m de marge).
   // És una consulta molt més lleugera per al servidor que buscar «al voltant» de tota la línia.
@@ -527,8 +528,9 @@ window.GCTrack = (() => {
       const txt = await r.text();
       let j = null; try { j = JSON.parse(txt); } catch (e) { /* no és JSON: missatge d'error del servidor */ }
       if (!r.ok || !j) {
-        const why = (txt.match(/<remark>([\s\S]*?)<\/remark>/) || [])[1] || txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        throw new Error(`${new URL(url).host}: ha respost ${r.status}${why ? ' · ' + why.slice(0, 140) : ''}`);
+        const plain = txt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const why = (txt.match(/<remark>([\s\S]*?)<\/remark>/) || [])[1] || (plain.match(/Error\s*:\s*(.*)$/i) || [])[1] || plain;
+        throw new Error(`${new URL(url).host}: ha respost ${r.status}${why ? ' · ' + why.trim().slice(0, 160) : ''}`);
       }
       if (!Array.isArray(j.elements)) throw new Error(`${new URL(url).host}: resposta sense dades`);
       return { elements: j.elements, host: new URL(url).host, ms: Date.now() - t0 };
@@ -545,7 +547,7 @@ window.GCTrack = (() => {
           (e) => { clearTimeout(to); if (done) return; errs.push(e.message); if (errs.length === OVERPASS.length) { done = true; reject(new Error(errs.join(' · '))); } else start(); });
       };
       start();
-      setTimeout(start, 6000); setTimeout(start, 12000);
+      for (let k = 1; k < OVERPASS.length; k++) setTimeout(start, k * 4000);
     });
   }
   async function overpassQuery(q, onStep) {

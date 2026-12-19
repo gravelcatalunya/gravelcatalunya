@@ -1712,7 +1712,7 @@ function legalHTML() {
       <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
       <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
-      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut als servidors públics d’OpenStreetMap (valhalla1.openstreetmap.de i, si no respon, els servidors Overpass: overpass-api.de, overpass.kumi.systems i overpass.private.coffee).</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut als servidors públics d’OpenStreetMap (valhalla1.openstreetmap.de i, si no respon, els servidors Overpass: overpass-api.de, overpass.kumi.systems, overpass.private.coffee, maps.mail.ru, overpass.openstreetmap.fr i overpass.osm.jp).</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
     <ul>
