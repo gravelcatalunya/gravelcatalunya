@@ -1111,3 +1111,109 @@ nav.main a{white-space:nowrap}
 .ride-tools .btn.rtb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0}
 .rtb-e{font-size:1.15rem;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;letter-spacing:0}
 .rt-adm{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);color:#8A6D0B}
+
+/* ===== Avantatges → Establiments ===== */
+.shops{margin-top:34px}
+.shops-admin{margin:4px 0 14px}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.shop{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;padding:16px;border:1px solid var(--line);border-radius:22px;background:var(--surface);box-shadow:0 6px 18px rgba(10,14,23,.05)}
+.shop.is-off{opacity:.7;border-style:dashed}
+.shop-pic{width:96px;height:96px;border-radius:18px;overflow:hidden;background:linear-gradient(150deg,var(--brand),#0A7F78);display:grid;place-items:center;flex:none}
+.shop-pic img{width:100%;height:100%;object-fit:cover}
+.shop-pic.sm{width:56px;height:56px;border-radius:14px}
+.shop-ini{font:900 2.2rem/1 var(--display);color:#fff}
+.shop-pic.sm .shop-ini{font-size:1.4rem}
+.shop-body{min-width:0;display:flex;flex-direction:column;gap:6px}
+.shop h3{margin:0;font:900 1.15rem/1.2 var(--display)}
+.shop p{margin:0}
+.shop-place{font-size:.86rem;color:var(--muted)}
+.shop-benefit{font-weight:800;color:var(--brand-text);font-size:1rem}
+.shop-desc{font-size:.92rem;line-height:1.45;color:var(--ink)}
+.shop-code{margin-top:4px}
+.shop-how{font-size:.85rem;color:var(--muted);margin-top:6px!important}
+.shop-lock{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:4px;padding:10px 12px;border-radius:14px;background:var(--surface-2);font-size:.88rem;font-weight:600}
+.shop-links{display:flex;gap:16px;flex-wrap:wrap;font-size:.9rem;font-weight:700}
+.shop-links a{color:var(--brand-text)}
+.shop-adm{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;padding-top:10px;border-top:1px dashed var(--line)}
+@media (max-width:420px){ .shop{grid-template-columns:64px minmax(0,1fr);padding:14px} .shop-pic{width:64px;height:64px;border-radius:14px} .shop-ini{font-size:1.6rem} }
+.shop-secret{border:1px dashed var(--brand);border-radius:14px;padding:6px 14px 2px;margin:4px 0 12px;background:var(--brand-soft)}
+.shop-secret legend{font-weight:800;font-size:.86rem;padding:0 6px}
+.shop-imgrow{display:flex;align-items:center;gap:12px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){ .row2{grid-template-columns:1fr} }
+
+/* ===== Previsió meteorològica ===== */
+.wx-now{display:flex;align-items:center;gap:14px}
+.wx-ico{font-size:3rem;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.wx-big{margin:0;font:900 2.1rem/1 var(--display)}
+.wx-big span{font:700 1rem/1.2 system-ui,sans-serif;color:var(--muted);margin-left:6px}
+.wx-sub{margin:6px 0 0;font-size:.9rem;color:var(--muted)}
+.wx-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.wx-chips span{padding:6px 12px;border-radius:999px;background:var(--surface-2);font-size:.88rem;font-weight:600}
+.wx-warn{list-style:none;margin:12px 0 0;padding:10px 14px;border-radius:14px;background:#FFF4E5;color:#8A4B00;font-weight:700;font-size:.9rem;display:grid;gap:4px}
+.wx-hours{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.wx-hours li{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 4px;border:1px solid var(--line);border-radius:14px;font-size:.92rem}
+.wx-hours li span[aria-hidden]{font-size:1.4rem}
+.wx-hours small{color:var(--muted);font-size:.75rem}
+.wx-h{margin:18px 0 8px;font:800 .72rem/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.wx-days{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.wx-days li{display:grid;grid-template-columns:110px 28px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--surface-2);font-size:.9rem}
+.wx-days li small{grid-column:3/-1;color:var(--muted)}
+.wx-later{margin:0;font-size:.95rem}
+.wx-foot{margin:14px 0 0;font-size:.78rem;color:var(--muted)}
+.wx-foot a{color:inherit}
+@media (max-width:480px){ .wx-hours{grid-template-columns:repeat(5,minmax(52px,1fr));overflow-x:auto} .wx-days li{grid-template-columns:90px 26px minmax(0,1fr)} .wx-days li > span:nth-child(4){grid-column:2/-1} }
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .wx-warn{background:rgba(240,140,0,.15);color:#FFC078}}
+:root[data-theme="dark"] .wx-warn{background:rgba(240,140,0,.15);color:#FFC078}
+
+/* ===== Comentaris amb respostes ===== */
+.cthread{border-bottom:1px solid var(--line)}
+.cthread:last-of-type{border-bottom:0}
+.cthread .comment{border-bottom:0}
+.replies{margin:0 0 10px 18px;padding-left:14px;border-left:3px solid var(--brand-soft, rgba(0,186,173,.25))}
+.comment.reply{padding-top:8px;padding-bottom:8px}
+.comment.reply .ctext{font-size:.95rem}
+.linkbtn.creply{margin-top:4px;font-size:.84rem;font-weight:700;color:var(--brand-text)}
+.rslot:empty{display:none}
+.rform{margin:0 0 14px 18px;padding-left:14px;border-left:3px solid var(--brand)}
+.rform textarea{width:100%;min-height:70px}
+.rform .row{justify-content:flex-end;margin-top:8px}
+
+/* ===== Track: tres opcions ===== */
+.tmode{border:0;padding:0;margin:0;display:grid;gap:8px}
+.tmode legend{font-weight:700;margin-bottom:6px;padding:0}
+.tmode input[type=url]{margin:0 0 4px 28px;width:calc(100% - 28px)}
+.onlybox{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--brand-soft, rgba(0,186,173,.15));color:var(--brand-text);font-weight:800;font-size:.85rem}
+.onlyhint{display:block;margin-top:6px;font-size:.84rem;color:var(--muted);line-height:1.4}
+
+/* Previsió meteorològica com a desplegable (tancat per defecte) */
+details.wx > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding-right:34px;position:relative}
+details.wx > summary::-webkit-details-marker{display:none}
+details.wx > summary h2{margin:0}
+details.wx > summary::after{content:'';position:absolute;right:4px;top:50%;width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+details.wx[open] > summary::after{transform:translateY(-30%) rotate(-135deg)}
+details.wx > summary:focus-visible{outline:3px solid var(--brand);outline-offset:4px;border-radius:8px}
+.wx-hint{font-size:.86rem;color:var(--muted)}
+details.wx[open] .wx-hint{display:none}
+details.wx[open] #wxBody{margin-top:14px}
+@media (prefers-reduced-motion:reduce){details.wx > summary::after{transition:none}}
+details.wx > summary h2{font:800 .8rem/1.2 var(--display);text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+
+/* Avantatges: blocs que l'administració pot amagar */
+.avbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:18px 0 12px;padding:10px 14px;border:1px dashed #C9A227;border-radius:14px;background:#FFFBEA;font-size:.9rem}
+.avbar.off{background:#FFF0F0;border-color:#E03131}
+.avblock.is-off > :not(.avbar){opacity:.55}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .avbar{background:rgba(201,162,39,.1)} :root:not([data-theme="light"]) .avbar.off{background:rgba(224,49,49,.12)}}
+:root[data-theme="dark"] .avbar{background:rgba(201,162,39,.1)}
+:root[data-theme="dark"] .avbar.off{background:rgba(224,49,49,.12)}
+
+/* Recorregut plegable (obert per defecte), mateix estil que la previsió */
+details.fold > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding-right:34px;position:relative}
+details.fold > summary::-webkit-details-marker{display:none}
+details.fold > summary h2{margin:0;font:800 .8rem/1.2 var(--display);text-transform:uppercase;letter-spacing:.12em;color:var(--muted)}
+details.fold > summary::after{content:'';position:absolute;right:4px;top:50%;width:10px;height:10px;border-right:2.5px solid var(--muted);border-bottom:2.5px solid var(--muted);transform:translateY(-70%) rotate(45deg);transition:transform .2s}
+details.fold[open] > summary::after{transform:translateY(-30%) rotate(-135deg)}
+details.fold > summary:focus-visible{outline:3px solid var(--brand);outline-offset:4px;border-radius:8px}
+details.fold[open] .wx-hint{display:none}
+details.fold[open] .fold-body{margin-top:14px}
+@media (prefers-reduced-motion:reduce){details.fold > summary::after{transition:none}}

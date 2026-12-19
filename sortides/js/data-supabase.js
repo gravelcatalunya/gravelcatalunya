@@ -26,7 +26,7 @@ window.createSupabaseStore = function (cfg) {
     const one = (o) => { const x = {}; for (const k of ['asfalt', 'pista', 'corriol', 'nd']) x[k] = Math.max(0, Number(o?.[k]) || 0); return x; };
     return { at: v.at || null, total: one(v.total), tracks: v.tracks.slice(0, 15).map(one) };
   };
-  const LIST_COLS = 'id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,review_status,hidden,organizer:profiles!rides_organizer_id_fkey(username)';
+  const LIST_COLS = 'id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_only_here,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,review_status,hidden,organizer:profiles!rides_organizer_id_fkey(username)';
   const slugify = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
   const ok = ({ data, error }) => { if (error) throw error; return data; };
@@ -36,7 +36,7 @@ window.createSupabaseStore = function (cfg) {
     id: r.id, slug: r.slug || '', date: r.date, title: r.title, description: r.description || '',
     imagePath: r.image_path, image: imgUrl(r.image_path),
     organizerId: r.organizer_id, organizerName: r.organizer?.username || '',
-    track: r.track_url || '', trackSoon: !!r.track_soon, thumb: r.track_thumb || '', start: r.start_place || '', province: r.province,
+    track: r.track_url || '', trackSoon: !!r.track_soon, trackOnlyHere: !!r.track_only_here, thumb: r.track_thumb || '', start: r.start_place || '', province: r.province,
     level: r.difficulty, count: r.signups_count || 0, cancelled: !!r.cancelled, cancelReason: r.cancel_reason || '',
     km: r.distance_km != null ? Number(r.distance_km) : null, up: r.elevation_gain ?? null,
     gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks, endDate: r.end_day || null, collab: !!r.is_collab,
@@ -136,14 +136,14 @@ window.createSupabaseStore = function (cfg) {
       if (loggedIn) {
         const [s, c, pk] = await Promise.all([
           sb.from('signups').select('user_id,created_at,profile:profiles!signups_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
-          sb.from('comments').select('id,body,created_at,edited_at,user_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
+          sb.from('comments').select('id,body,created_at,edited_at,user_id,parent_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
           // Avantatges: la base de dades només els torna a persones registrades amb el compte actiu
           sb.from('ride_perks').select('title,partner,note,items').eq('ride_id', r.id).maybeSingle(),
         ]);
         const p = pk.error ? null : pk.data;
         if (p) ride.perks = { title: p.title, partner: p.partner || '', note: p.note || '', items: Array.isArray(p.items) ? p.items : [] };
         ride.participants = ok(s).map((x) => ({ id: x.user_id, name: x.profile?.username || '' }));
-        ride.comments = ok(c).map((x) => ({ id: x.id, userId: x.user_id, name: x.profile?.username || '', text: x.body, at: x.created_at, editedAt: x.edited_at }));
+        ride.comments = ok(c).map((x) => ({ id: x.id, parentId: x.parent_id || null, userId: x.user_id, name: x.profile?.username || '', text: x.body, at: x.created_at, editedAt: x.edited_at }));
       }
       return ride;
     },
@@ -169,7 +169,7 @@ window.createSupabaseStore = function (cfg) {
     async saveRide(d, id, meId) {
       const row = {
         date: new Date(d.date).toISOString(), end_day: d.endDate || null, title: d.title, description: d.description,
-        image_path: d.imagePath, organizer_id: d.organizerId, track_url: d.trackSoon ? null : d.track, track_soon: !!d.trackSoon,
+        image_path: d.imagePath, organizer_id: d.organizerId, track_url: d.trackSoon || d.trackOnlyHere ? null : d.track, track_soon: !!d.trackSoon, track_only_here: !!d.trackOnlyHere,
         track_thumb: d.trackData ? window.GCTrack.thumbPath(d.trackData) : null,
         start_place: d.start || null, province: d.province, difficulty: d.level,
         track_points: d.trackData ? { pts: d.trackData.pts, loop: !!d.trackData.loop, down: d.trackData.down || 0, km: d.trackData.km, up: d.trackData.up || 0 } : null,
@@ -207,7 +207,7 @@ window.createSupabaseStore = function (cfg) {
     },
     async join(rideId, userId) { ok(await sb.from('signups').insert({ ride_id: rideId, user_id: userId })); },
     async leave(rideId, userId) { ok(await sb.from('signups').delete().eq('ride_id', rideId).eq('user_id', userId)); },
-    async addComment(rideId, userId, text) { ok(await sb.from('comments').insert({ ride_id: rideId, user_id: userId, body: text })); },
+    async addComment(rideId, userId, text, parentId = null) { ok(await sb.from('comments').insert({ ride_id: rideId, user_id: userId, body: text, ...(parentId ? { parent_id: parentId } : {}) })); },
     async editComment(id, text) { ok(await sb.from('comments').update({ body: text }).eq('id', id).select('id').single()); },
     async deleteComment(id) { ok(await sb.from('comments').delete().eq('id', id)); },
     async adminUsers() {
@@ -232,6 +232,32 @@ window.createSupabaseStore = function (cfg) {
       let q = sb.from('admin_log').select('id,at,actor_name,action,target_kind,target_id,target_label,detail').order('id', { ascending: false }).limit(limit);
       if (before) q = q.lt('id', before);
       return ok(await q).map((x) => ({ id: x.id, at: x.at, actor: x.actor_name, action: x.action, kind: x.target_kind, targetId: x.target_id, label: x.target_label, detail: x.detail || {} }));
+    },
+    // ---------- Ajustos de l'app (només l'administració els pot canviar) ----------
+    async getSetting(key) { const { data, error } = await sb.from('app_settings').select('value').eq('key', key).maybeSingle(); if (error) throw error; return data?.value || null; },
+    async setSetting(key, value) { ok(await sb.from('app_settings').upsert({ key, value, updated_at: new Date().toISOString() })); },
+    // ---------- Establiments (Avantatges) ----------
+    // La fitxa és pública; el codi només el retorna la base de dades a persones registrades
+    async listShops(withCodes = false) {
+      const rows = ok(await sb.from('shops').select('id,name,benefit,description,town,province,address,web,image_path,active,sort').order('sort').order('name'));
+      let codes = {};
+      if (withCodes) {
+        const c = await sb.from('shop_codes').select('shop_id,code,how');
+        if (!c.error) (c.data || []).forEach((x) => { codes[x.shop_id] = { code: x.code, how: x.how }; });
+      }
+      return rows.map((x) => ({ id: x.id, name: x.name, benefit: x.benefit, description: x.description, town: x.town, province: x.province, address: x.address,
+        web: x.web || '', imagePath: x.image_path || '', image: imgUrl(x.image_path), active: x.active, code: codes[x.id]?.code || '', how: codes[x.id]?.how || '' }));
+    },
+    async saveShop(d, id) {
+      const row = { name: d.name, benefit: d.benefit, description: d.description, town: d.town, province: d.province, address: d.address,
+        web: d.web || null, image_path: d.imagePath || null, active: d.active, sort: d.sort || 0 };
+      const saved = id ? ok(await sb.from('shops').update(row).eq('id', id).select('id').single()) : ok(await sb.from('shops').insert(row).select('id').single());
+      ok(await sb.from('shop_codes').upsert({ shop_id: saved.id, code: d.code || '', how: d.how || '' }));
+      return saved.id;
+    },
+    async deleteShop(id, imagePath) {
+      if (!ok(await sb.from('shops').delete().eq('id', id).select('id')).length) throw new Error('delete_denied');
+      try { await this.removeImage(imagePath); } catch (e) { /* no és crític */ }
     },
     async saveSurface(id, surface) { ok(await sb.from('rides').update({ surface }).eq('id', id)); },
     async surfacePending() { return ok(await sb.from('rides').select('id').in('surface_state', ['pending', 'error']).limit(60)).map((x) => x.id); },

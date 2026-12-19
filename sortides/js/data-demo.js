@@ -137,6 +137,11 @@ window.createDemoStore = function () {
     ];
     S.outbox = [];
   }
+  // Establiments d'exemple (Avantatges)
+  if (!S.shops) S.shops = [
+    { id: 's1', name: 'Pedals de Vic', benefit: '10% de descompte en recanvis i accessoris', description: 'Taller i botiga de bicicletes al centre de Vic. Revisions de gravel i bikepacking, i lloguer de bosses.', town: 'Vic', province: 'Barcelona', address: 'Carrer de la Riera, 12', web: 'https://www.gravelcatalunya.com', image: '', imagePath: '', active: true, code: 'GRAVELCAT10', how: 'Ensenya el codi a la botiga o fes-lo servir a la botiga en línia.' },
+    { id: 's2', name: 'Cafè del Camí', benefit: 'Cafè i entrepà per 6 €', description: 'Parada ciclista amb terrassa i aparcament de bicis just al costat de la Via Verda del Carrilet.', town: 'Girona', province: 'Girona', address: 'Plaça de l’Estació, 3', web: '', image: '', imagePath: '', active: true, code: '', how: 'Obre el teu perfil a l’app i ensenya’l a la barra: amb això n’hi ha prou.' },
+  ];
   const logAdd = (action, kind, targetId, label, detail = {}) => {
     const u = active(); if (!u || u.role !== 'admin') return;
     S.log.push({ id: (S.log.reduce((m, x) => Math.max(m, x.id), 0) || 0) + 1, at: new Date().toISOString(), actor: u.username, action, kind, targetId, label: String(label || '').slice(0, 140), detail });
@@ -157,7 +162,7 @@ window.createDemoStore = function () {
   const mapRide = (r) => ({
     id: r.id, slug: r.slug, date: r.date, endDate: r.endDate || null, title: r.title, description: r.description, imagePath: r.image, image: r.image,
     organizerId: r.organizerId, organizerName: nameOf(r.organizerId), track: r.track, start: r.start || '',
-    province: r.province, level: r.level, count: r.participants.length, trackSoon: !!r.trackSoon, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
+    province: r.province, level: r.level, count: r.participants.length, trackSoon: !!r.trackSoon, trackOnlyHere: !!r.trackOnlyHere, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
     thumb: r.trackData ? window.GCTrack.thumbPath(r.trackData) : '',
     trackData: r.trackData || null, trackTitle: r.trackTitle || '', extraTracks: (r.extraTracks || []).map((x) => ({ ...x, gpxUrl: '' })),
     surface: r.surface || null, surfaceState: r.trackData ? (r.surface ? 'done' : 'pending') : 'none',
@@ -284,7 +289,7 @@ window.createDemoStore = function () {
     },
     async saveRide(d, id, meId) {
       const u = active(); if (!u) deny('Has d’entrar per fer això.');
-      const fields = { date: new Date(d.date).toISOString(), endDate: d.endDate || null, title: d.title, description: d.description, image: d.imagePath, organizerId: d.organizerId, track: d.trackSoon ? '' : d.track, trackSoon: !!d.trackSoon, trackData: d.trackData || null, trackTitle: d.trackData ? d.trackTitle || '' : '', extraTracks: d.trackData ? (d.extraTracks || []).map(({ gpxPath, gpxUrl, raw, ...x }) => x) : [], start: d.start, province: d.province, level: d.level };
+      const fields = { date: new Date(d.date).toISOString(), endDate: d.endDate || null, title: d.title, description: d.description, image: d.imagePath, organizerId: d.organizerId, track: d.trackSoon || d.trackOnlyHere ? '' : d.track, trackSoon: !!d.trackSoon, trackOnlyHere: !!d.trackOnlyHere, trackData: d.trackData || null, trackTitle: d.trackData ? d.trackTitle || '' : '', extraTracks: d.trackData ? (d.extraTracks || []).map(({ gpxPath, gpxUrl, raw, ...x }) => x) : [], start: d.start, province: d.province, level: d.level };
       if (id) {
         const r = S.rides.find((x) => x.id === id);
         if (!isAdmin() && r.organizerId !== u.id) deny('No pots editar aquesta sortida.');
@@ -349,11 +354,13 @@ window.createDemoStore = function () {
       if (!r.participants.includes(userId)) r.participants.push(userId); save(); return wait();
     },
     async leave(rideId, userId) { const r = S.rides.find((x) => x.id === rideId); r.participants = r.participants.filter((p) => p !== userId); save(); return wait(); },
-    async addComment(rideId, userId, text) {
+    async addComment(rideId, userId, text, parentId = null) {
       if (!active()) deny('Has d’entrar per comentar.');
       const rr = S.rides.find((x) => x.id === rideId); if (!isPublic(rr) && !isAdmin()) deny('No permès.');
       checkComment(text, userId);
-      S.rides.find((x) => x.id === rideId).comments.push({ id: 'c' + uid(), userId, text, at: new Date().toISOString() }); save(); return wait();
+      const cs = S.rides.find((x) => x.id === rideId).comments; let pid = parentId;
+      if (pid) { const p = cs.find((c) => c.id === pid); if (!p) throw new Error('reply_invalid'); if (p.parentId) pid = p.parentId; }
+      cs.push({ id: 'c' + uid(), parentId: pid || null, userId, text, at: new Date().toISOString() }); save(); return wait();
     },
     async editComment(id, text) {
       const me = active(); if (!me) deny('Has d’entrar per editar.');
@@ -364,7 +371,7 @@ window.createDemoStore = function () {
     async deleteComment(id) {
       const me = active(); if (!me) deny('No permès.');
       S.rides.forEach((r) => r.comments.forEach((c) => { if (c.id === id && c.userId !== me.id && me.role === 'admin') logAdd('comment_delete', 'comment', r.id, r.title, { author: nameOf(c.userId), text: String(c.text).slice(0, 200) }); }));
-      S.rides.forEach((r) => { r.comments = r.comments.filter((c) => c.id !== id || !(me.role === 'admin' || c.userId === me.id)); }); save(); return wait();
+      S.rides.forEach((r) => { const gone = new Set(r.comments.filter((c) => c.id === id && (me.role === 'admin' || c.userId === me.id)).map((c) => c.id)); r.comments = r.comments.filter((c) => !gone.has(c.id) && !gone.has(c.parentId)); }); save(); return wait();
     },
     async adminUsers() {
       if (!isAdmin()) deny('Només per a l’administració.');
@@ -395,6 +402,24 @@ window.createDemoStore = function () {
     async adminLog(before = null, limit = 60) {
       if (!isAdmin()) deny('No permès.');
       return wait(S.log.filter((x) => !before || x.id < before).sort((a, b) => b.id - a.id).slice(0, limit).map((x) => ({ ...x })));
+    },
+    async getSetting(key) { return wait((S.settings || {})[key] || null); },
+    async setSetting(key, value) { if (!isAdmin()) deny('Només l’administració pot canviar-ho.'); S.settings = { ...(S.settings || {}), [key]: value }; save(); return wait(); },
+    async listShops(withCodes = false) {
+      const me = active(), canCode = withCodes && (me || isAdmin());
+      return wait(S.shops.filter((x) => x.active || isAdmin()).map((x) => ({ ...x, code: canCode ? x.code : '', how: canCode ? x.how : '' })));
+    },
+    async saveShop(d, id) {
+      if (!isAdmin()) deny('Només l’administració pot gestionar els establiments.');
+      let x = id && S.shops.find((y) => y.id === id);
+      if (!x) { x = { id: uid() }; S.shops.push(x); }
+      Object.assign(x, { ...d, image: d.imagePath || '' });
+      logAdd(id ? 'shop_edit' : 'shop_add', 'shop', x.id, x.name); save(); return wait(x.id);
+    },
+    async deleteShop(id) {
+      if (!isAdmin()) deny('Només l’administració pot gestionar els establiments.');
+      const x = S.shops.find((y) => y.id === id); if (x) logAdd('shop_delete', 'shop', id, x.name);
+      S.shops = S.shops.filter((y) => y.id !== id); save(); return wait();
     },
     async saveSurface(id, surface) { const r = S.rides.find((x) => x.id === id); if (r) { r.surface = surface; save(); } return wait(); },
     async surfacePending() { return wait(S.rides.filter((r) => r.trackData && !r.surface).map((r) => r.id)); },
