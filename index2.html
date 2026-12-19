@@ -26,7 +26,7 @@
   <meta name="twitter:image" content="https://www.gravelcatalunya.com/img/logo.png">
 
   <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
-  <link rel="stylesheet" href="css/web.css?v=1">
+  <link rel="stylesheet" href="css/web.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
@@ -316,12 +316,18 @@
   </section>
   </main>
 
-  <footer class="bg-brand-black text-slate-500 py-10 px-6 text-center text-xs space-y-3">
-    <div class="flex justify-center mb-2">
-      <img src="img/logo.png" alt="Gravel Catalunya" width="48" height="48" loading="lazy" decoding="async" class="h-12 w-auto object-contain">
+  <!-- Peu de pàgina: el mateix disseny que l'app de sortides -->
+  <footer class="site-foot">
+    <div class="site-foot-wrap">
+      <span>Gravel Catalunya. Sortides socials gratuïtes per tot el territori.</span>
+      <nav aria-label="Canals de la comunitat">
+        <a href="https://www.strava.com/clubs/640698" target="_blank" rel="noopener">Strava</a>
+        <a href="https://www.komoot.com/es-es/user/2075181927542" target="_blank" rel="noopener">Komoot</a>
+        <a href="https://t.me/gravelcatalunya" target="_blank" rel="noopener">Telegram</a>
+        <a href="https://www.instagram.com/gravelcatalunya" target="_blank" rel="noopener">Instagram</a>
+        <button type="button" data-legal>Privacitat</button>
+      </nav>
     </div>
-    <p>Gravel Catalunya &copy; <span id="year">2026</span>. La comunitat del Gravel a Catalunya.
-      <button type="button" data-legal class="text-slate-400 hover:text-brand-turquoise transition-colors font-bold underline cursor-pointer">Privacitat</button></p>
   </footer>
 
   <dialog id="legal-modal" class="legal bg-white text-slate-800 rounded-3xl max-w-3xl w-full p-0 shadow-2xl border-2 border-slate-200" aria-labelledby="legalH">
@@ -360,7 +366,6 @@
   (() => {
     'use strict';
     const $ = (s) => document.querySelector(s);
-    $('#year').textContent = new Date().getFullYear();
 
     /* ---------- Menú del mòbil ---------- */
     const menu = $('#menu'), menuBtn = $('#menuBtn');

@@ -77,3 +77,13 @@ dialog.legal::backdrop { background: rgba(0,0,0,.8); backdrop-filter: blur(6px);
 
 /* Les seccions no queden tapades per la capçalera fixa en anar-hi des del menú */
 section[id], main { scroll-margin-top: 110px; }
+
+/* Peu de pàgina (igual que el de l'app de sortides) */
+.site-foot { padding: 26px 0 calc(28px + env(safe-area-inset-bottom, 0px)); color: #A6ADBC; font-size: .9rem;
+  background: #0A0E17 linear-gradient(rgba(10,14,23,.94), rgba(10,14,23,.94)); background-image: linear-gradient(rgba(10,14,23,.94), rgba(10,14,23,.94)), url('../img/topo.jpg');
+  background-size: cover; background-position: center; }
+.site-foot-wrap { max-width: 1180px; margin: 0 auto; padding: 0 clamp(14px, 3vw, 24px); display: flex; flex-wrap: wrap; gap: 14px 24px; justify-content: space-between; align-items: center; }
+.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.site-foot nav a, .site-foot nav button { color: #F1F3F6; background: transparent; text-decoration: none; cursor: pointer;
+  font: 700 .7rem var(--font-display); letter-spacing: .12em; text-transform: uppercase; border: 1px solid #3A3F4F; border-radius: 999px; padding: 8px 13px; transition: border-color .15s, color .15s; }
+.site-foot nav a:hover, .site-foot nav button:hover { border-color: #2cbdb0; color: #fff; }
