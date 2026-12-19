@@ -1237,3 +1237,24 @@ details.fold[open] .fold-body{margin-top:14px}
   .filters .sel,.filters .sel.prov-select{display:flex;width:100%}
   .filters .sel select{width:100%;field-sizing:fixed;min-height:44px;border-radius:12px;font-size:.72rem;padding:8px 34px 8px 14px}
 }
+
+/* Emoticones dels comentaris: botó petit i selector a l'estil WhatsApp */
+.emo-tool{position:relative;display:flex;margin:6px 0 2px}
+.emo-btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;width:36px;height:36px;font-size:1.1rem;line-height:1;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;transition:background .12s,border-color .12s;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.emo-btn:hover,.emo-btn[aria-expanded="true"]{background:var(--surface-2);border-color:var(--ink)}
+.emo-pop{position:absolute;left:0;top:42px;z-index:40;width:min(330px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 12px 32px rgba(0,0,0,.16);overflow:hidden;animation:emoIn .12s ease-out}
+@keyframes emoIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.emo-tabs{display:flex;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.emo-tabs button{flex:1;border:0;background:transparent;height:40px;font-size:1.05rem;cursor:pointer;border-bottom:2px solid transparent;opacity:.55;transition:opacity .12s;
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.emo-tabs button:hover{opacity:.9}
+.emo-tabs button[aria-selected="true"]{opacity:1;border-bottom-color:var(--brand)}
+.emo-name{padding:8px 12px 2px;font:700 .62rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.emo-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:6px 8px 10px;max-height:206px;overflow-y:auto;overscroll-behavior:contain}
+.emo-grid button{border:0;background:transparent;border-radius:8px;aspect-ratio:1;font-size:1.3rem;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  transition:background .1s,transform .1s;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.emo-grid button:hover{background:var(--surface-2);transform:scale(1.15)}
+.emo-pop button:focus-visible,.emo-btn:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+@media (max-width:767px){.emo-grid{grid-template-columns:repeat(7,1fr)}.emo-grid button{font-size:1.4rem}}

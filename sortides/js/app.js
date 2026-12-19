@@ -15,6 +15,53 @@ const IMG_MAX_BYTES = 90 * 1024;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Emoticones per als comentaris: un botó petit (😊) obre un selector per categories, a l'estil WhatsApp.
+// Un clic posa l'emoticona on hi ha el cursor; les més fetes servir surten a «Recents».
+const EMO_CATS = [
+  ['🕘', 'Recents', []],
+  ['😀', 'Cares', '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 😉 😍 🥰 😘 😋 😜 🤪 😎 🤩 🥳 😏 😌 🤔 🤗 🫡 🤭 😴 🥵 🥶 😮‍💨 😬 😱 😢 😭 😤 😡 🤯 🙄 🫠'],
+  ['👍', 'Gestos i cors', '👍 👎 👌 ✌️ 🤞 🤘 🤙 👋 👏 🙌 🙏 💪 🤝 ✋ 👊 🫶 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💯 ✨ 🔥 ⭐ ✅ ❌ ❗ ❓ 💬 👀'],
+  ['🚵', 'Gravel', '🚴 🚴‍♀️ 🚴‍♂️ 🚵 🚵‍♀️ 🚵‍♂️ 🚲 🛞 🔧 🪛 🧰 🦺 ⛑️ 🏁 🏆 🥇 🥈 🥉 🎖️ 📍 🗺️ 🧭 ⏱️ ⌚ 📸 🚗 🚐 🚆 🅿️ 🔋 💦 🧴'],
+  ['⛰️', 'Natura i temps', '⛰️ 🏔️ 🌄 🌅 🌲 🌳 🍂 🍁 🌾 🌻 🌸 🌊 🏞️ 🏕️ ☀️ 🌤️ ⛅ 🌦️ 🌧️ ⛈️ 🌩️ ❄️ 🌬️ 🌫️ 🌈 🌙 🐗 🐄 🐑 🐕 🦅 🐝'],
+  ['🥐', 'Menjar i beure', '🥐 🥖 🥪 🍳 🥓 🍕 🍔 🍝 🥗 🍎 🍌 🍊 🍇 🫒 🧀 🍫 🍪 🍰 ☕ 🍵 🧃 🥤 💧 🍺 🍻 🍷 🥂 🍹'],
+  ['🎉', 'Celebració i avisos', '🎉 🎊 🎂 🎁 🎶 📅 ⏰ 🔔 📢 📌 🎯 💡 🆗 🆕 🔝'],
+].map(([icon, name, list]) => ({ icon, name, list: Array.isArray(list) ? list : list.split(' ') }));
+const EMO_ALL = new Set(EMO_CATS.flatMap((c) => c.list));
+const EMO_DEFAULT = ['👍', '❤️', '😂', '🙌', '👏', '💪', '🔥', '🚵', '⛰️', '☀️', '🥐', '🍺'];
+const emoRecent = () => { try { const v = JSON.parse(localStorage.getItem('gc-emo-recents') || '[]'); const ok = Array.isArray(v) ? v.filter((x) => EMO_ALL.has(x)) : []; return ok.length ? ok : EMO_DEFAULT; } catch (e) { return EMO_DEFAULT; } };
+const emoRemember = (e) => { try { localStorage.setItem('gc-emo-recents', JSON.stringify([e, ...emoRecent().filter((x) => x !== e)].slice(0, 24))); } catch (err) { /* no és crític */ } };
+const emojiBar = () => `<div class="emo-tool"><button type="button" class="emo-btn" data-emoopen aria-haspopup="dialog" aria-expanded="false" aria-label="Afegeix una emoticona" title="Emoticones">😊</button></div>`;
+const emoGrid = (k) => (k === 0 ? emoRecent() : EMO_CATS[k].list).map((e) => `<button type="button" data-emo="${esc(e)}" aria-label="${esc(e)}">${esc(e)}</button>`).join('');
+const emoClose = () => $$('.emo-pop').forEach((x) => { x.closest('.emo-tool')?.querySelector('[data-emoopen]')?.setAttribute('aria-expanded', 'false'); x.remove(); });
+document.addEventListener('mousedown', (e) => { if (e.target.closest?.('[data-emo], [data-emotab]')) e.preventDefault(); });   // no treu el cursor del quadre de text
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('.emo-pop')) { const b = $('.emo-pop').closest('.emo-tool').querySelector('[data-emoopen]'); emoClose(); b?.focus(); } });
+document.addEventListener('click', (e) => {
+  const open = e.target.closest?.('[data-emoopen]');
+  if (open) {
+    const had = open.getAttribute('aria-expanded') === 'true'; emoClose(); if (had) return;
+    const pop = document.createElement('div'); pop.className = 'emo-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Emoticones');
+    pop.innerHTML = `<div class="emo-tabs" role="tablist">${EMO_CATS.map((c, i) => `<button type="button" role="tab" data-emotab="${i}" aria-selected="${i === 0}" title="${esc(c.name)}" aria-label="${esc(c.name)}">${c.icon}</button>`).join('')}</div>
+      <div class="emo-name">${esc(EMO_CATS[0].name)}</div><div class="emo-grid">${emoGrid(0)}</div>`;
+    open.after(pop); open.setAttribute('aria-expanded', 'true'); pop.querySelector('[data-emo]')?.focus({ preventScroll: true });
+    return;
+  }
+  const tab = e.target.closest?.('[data-emotab]');
+  if (tab) {
+    const pop = tab.closest('.emo-pop'), k = Number(tab.dataset.emotab);
+    pop.querySelectorAll('[data-emotab]').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    pop.querySelector('.emo-name').textContent = EMO_CATS[k].name; pop.querySelector('.emo-grid').innerHTML = emoGrid(k); pop.querySelector('.emo-grid').scrollTop = 0;
+    return;
+  }
+  const b = e.target.closest?.('[data-emo]');
+  if (!b) { if (!e.target.closest?.('.emo-pop')) emoClose(); return; }
+  const add = b.dataset.emo; if (!EMO_ALL.has(add)) return;
+  const ta = b.closest('.field, .rform, .cedit')?.querySelector('textarea'); if (!ta) return;
+  const max = Number(ta.maxLength) > 0 ? ta.maxLength : 1000;
+  if (ta.value.length + add.length > max) return;
+  const st = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? st;
+  ta.setRangeText(add, st, en, 'end'); ta.focus({ preventScroll: true }); ta.dispatchEvent(new Event('input', { bubbles: true }));
+  emoRemember(add);
+});
 const pad = (n) => String(n).padStart(2, '0');
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const startToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -490,7 +537,7 @@ async function detail(id, my) {
   const comments = !ME
     ? `<p class="muted">Els comentaris són visibles per a les persones registrades.</p><button class="btn ghost" id="needLogin2">Entra per veure’ls i comentar</button>`
     : (r.comments.length ? commentsHTML(r, u) : `<p class="muted">Encara no hi ha comentaris.</p>`)
-      + (u ? `<div class="field" style="margin-top:16px"><label for="cText">Escriu un comentari general</label><textarea id="cText" maxlength="1000" style="min-height:90px" placeholder="Dubtes de la ruta, cotxes compartits, punt de trobada…"></textarea><span class="err" id="cErr" hidden></span></div><button class="btn" id="cSend">Publica el comentari</button>` : '');
+      + (u ? `<div class="field" style="margin-top:16px"><label for="cText">Escriu un comentari general</label><textarea id="cText" maxlength="1000" style="min-height:90px" placeholder="Dubtes de la ruta, cotxes compartits, punt de trobada…"></textarea>${emojiBar()}<span class="err" id="cErr" hidden></span></div><button class="btn" id="cSend">Publica el comentari</button>` : '');
 
   const meta = [esc(r.start || r.province), ...statsLine(r)].join(' • ');
   const trackLink = r.trackOnlyHere
@@ -600,7 +647,7 @@ async function detail(id, my) {
     if (box.querySelector('textarea')) return;
     p.hidden = true;
     const ed = document.createElement('div'); ed.className = 'cedit';
-    ed.innerHTML = `<textarea maxlength="1000" aria-label="Edita el comentari"></textarea><span class="err" hidden></span><div class="row"><button class="btn ghost small" data-x>Cancel·la</button><button class="btn small" data-ok>Desa</button></div>`;
+    ed.innerHTML = `<textarea maxlength="1000" aria-label="Edita el comentari"></textarea>${emojiBar()}<span class="err" hidden></span><div class="row"><button class="btn ghost small" data-x>Cancel·la</button><button class="btn small" data-ok>Desa</button></div>`;
     const ta = ed.querySelector('textarea'); ta.value = c.text; p.after(ed); ta.focus();
     ed.querySelector('[data-x]').addEventListener('click', () => { ed.remove(); p.hidden = false; });
     ed.querySelector('[data-ok]').addEventListener('click', (e) => {
@@ -613,7 +660,7 @@ async function detail(id, my) {
   $$('[data-replyc]').forEach((b) => b.addEventListener('click', () => {
     const slot = $(`[data-rslot="${b.dataset.replyc}"]`); if (!slot) return;
     const parent = r.comments.find((x) => x.id === b.dataset.replyc);
-    slot.innerHTML = `<div class="rform"><label class="sr" for="rText">Resposta</label><textarea id="rText" maxlength="1000" placeholder="Respon a ${esc(parent?.name || 'aquest comentari')}…"></textarea>
+    slot.innerHTML = `<div class="rform"><label class="sr" for="rText">Resposta</label><textarea id="rText" maxlength="1000" placeholder="Respon a ${esc(parent?.name || 'aquest comentari')}…"></textarea>${emojiBar()}
       <span class="err" hidden></span><div class="row"><button class="btn ghost small" data-rx>Cancel·la</button><button class="btn small" data-rok>Respon</button></div></div>`;
     const ta = slot.querySelector('textarea'); if (b.dataset.to) ta.value = `@${b.dataset.to} `; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     slot.querySelector('[data-rx]').addEventListener('click', () => { slot.innerHTML = ''; });
