@@ -145,6 +145,8 @@ window.createSupabaseStore = function (cfg) {
         const p = pk.error ? null : pk.data;
         if (p) ride.perks = { title: p.title, partner: p.partner || '', note: p.note || '', items: Array.isArray(p.items) ? p.items : [] };
         ride.participants = ok(s).map((x) => ({ id: x.user_id, name: x.profile?.username || '' }));
+        // Sense la columna de respostes (migració pendent) no s'ofereix el botó de respondre
+        ride.noReplies = !!(c.data && c.data.length && !('parent_id' in c.data[0]));
         ride.comments = ok(c).map((x) => ({ id: x.id, parentId: x.parent_id || null, userId: x.user_id, name: x.profile?.username || '', text: x.body, at: x.created_at, editedAt: x.edited_at }));
       }
       return ride;

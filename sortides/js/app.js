@@ -312,7 +312,7 @@ function commentsHTML(r, u) {
       <time datetime="${esc(c.at)}" title="${esc(stampLong(c.at))}">${esc(stamp(c.at))}</time>${c.editedAt ? `<span class="edited" title="Editat ${esc(stampLong(c.editedAt))}">· editat</span>` : ''}</span>
       <span class="acts">${mine ? `<button class="linkbtn edit" data-editc="${esc(c.id)}">Edita</button>` : ''}${mine || mod ? `<button class="linkbtn" data-delc="${esc(c.id)}" data-mod="${mod}" data-n="${n}">${mod ? 'Esborra (moderació)' : 'Esborra'}</button>` : ''}</span></div>
       <p class="ctext">${esc(c.text)}</p>
-      ${u ? `<button class="linkbtn creply" data-replyc="${esc(reply ? c.parentId : c.id)}" data-to="${esc(reply ? c.name || '' : '')}">↩ Respon</button>` : ''}</div>`;
+      ${u && !r.noReplies ? `<button class="linkbtn creply" data-replyc="${esc(reply ? c.parentId : c.id)}" data-to="${esc(reply ? c.name || '' : '')}">↩ Respon</button>` : ''}</div>`;
   };
   return tops.map((c) => `<div class="cthread">${one(c, false)}${byParent[c.id] ? `<div class="replies">${byParent[c.id].map((x) => one(x, true)).join('')}</div>` : ''}<div class="rslot" data-rslot="${esc(c.id)}"></div></div>`).join('');
 }
