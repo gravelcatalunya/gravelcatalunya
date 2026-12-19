@@ -1049,3 +1049,29 @@ nav.main a{white-space:nowrap}
   .dcover img{height:clamp(140px,38vw,220px)}
   .dcover .dark{padding:16px 18px}
 }
+
+/* ===== Portades encara més compactes ===== */
+/* Fitxa: a l'ordinador, foto al costat del text; al mòbil, franja baixa */
+@media (min-width:761px){
+  .dcover{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr);align-items:stretch}
+  .dcover > .cancelbar{grid-column:1/-1}
+  .dcover > img{height:100%;min-height:190px;max-height:300px;width:100%;object-fit:cover}
+  .dcover .dark{display:flex;flex-direction:column;justify-content:center;padding:clamp(16px,2.2vw,24px)}
+  .dcover h1{font-size:clamp(1.5rem,3vw,2.3rem);margin:6px 0 8px}
+  .dcover .meta{margin-bottom:10px}
+}
+@media (max-width:760px){
+  .dcover > img{height:clamp(110px,30vw,150px)}
+  .dcover h1{font-size:clamp(1.45rem,7vw,1.9rem)}
+  .dcover .dark{padding:14px 16px}
+}
+/* Portada de la pàgina principal */
+.feature{grid-template-columns:minmax(0,.8fr) minmax(0,1fr)}
+.feature .body{padding:clamp(16px,2.2vw,26px);gap:8px}
+.feature h2{font-size:clamp(1.35rem,2.5vw,2rem)}
+.feature .excerpt{-webkit-line-clamp:2}
+@media (max-width:760px){
+  .feature{grid-template-columns:1fr}
+  .feature .pic{height:clamp(110px,30vw,150px)}
+}
+.dupnote{background:var(--surface-2);border-left:4px solid var(--brand);border-radius:10px;padding:10px 14px}

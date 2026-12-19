@@ -376,7 +376,7 @@ async function detail(id, my) {
           ${r.start ? `<div><dt>Punt de sortida</dt><dd>${esc(r.start)}<br><a href="${esc(mapsLink(r.start))}" target="_blank" rel="noopener">Obre a Google Maps</a></dd>
             ${CFG.EMBED_MAP ? `<iframe class="map-embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa del punt de sortida" src="${esc(mapsEmbed(r.start))}"></iframe>` : ''}</div>` : ''}
         </dl>
-        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${r.count > (joined ? 1 : 0) ? '<button class="btn ghost small" id="msgRide">Escriu a les persones apuntades</button>' : ''}${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn ghost small" id="collabRide">${r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions'}</button><button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
+        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${ME && r.organizerId === ME.id ? `<a class="btn ghost small" href="#duplica-${esc(rideKey(r))}" title="Crea una sortida nova a partir d’aquesta (per exemple, per passar-la a un altre dia)">Duplica</a>` : ''}${r.count > (joined ? 1 : 0) ? '<button class="btn ghost small" id="msgRide">Escriu a les persones apuntades</button>' : ''}${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn ghost small" id="collabRide">${r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions'}</button><button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
         </div>
       </aside>
       <div class="dmain">
@@ -665,21 +665,46 @@ async function compressImage(file) {
 }
 const blobToDataUrl = (b) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); });
 
-async function form(id, my) {
+async function form(id, my, dup = false) {
   const u = active();
   if (!u) {
     $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>Proposa una sortida</h1><p>${ME ? 'El teu compte està bloquejat i no pot proposar sortides.' : 'Entra amb el teu compte per proposar sortides a la comunitat.'}</p>${ME ? '' : '<button class="btn" id="fLogin">Entra</button>'}</div></div>`;
     $('#fLogin')?.addEventListener('click', () => openLogin()); return;
   }
-  const [r, users] = await Promise.all([id ? store.getRide(id, true) : null, isAdmin() ? store.adminUsers() : null]);
+  let [r, users] = await Promise.all([id ? store.getRide(id, true) : null, isAdmin() ? store.adminUsers() : null]);
   if (my !== seq) return;
-  if (id && !r) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix.</div></div>`; return; }
+  // Duplicar: es fa servir la sortida com a model d'una sortida nova (només qui l'ha creada)
+  let src = null;
+  if (dup && r) {
+    if (r.organizerId !== ME.id) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només qui ha creat aquesta sortida la pot duplicar.</div></div>`; return; }
+    src = r; r = null;
+  }
+  if (id && !r && !src) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix.</div></div>`; return; }
   if (r && !canEdit(r)) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només l’organitzador/a o l’administració poden editar aquesta sortida.</div></div>`; return; }
-  const v = r || { date: '', title: '', description: '', image: '', imagePath: '', organizerId: u.id, organizerName: u.username, track: '', trackSoon: false, trackData: null, start: '', province: '', level: -1 };
+  const v = r || (src ? { ...src, id: null, slug: null, date: '', endDate: '', dupMulti: !!src.endDate, imagePath: '', gpxPath: null, extraTracks: [],
+      organizerId: u.id, organizerName: u.username, surface: null, cancelled: false, collab: false, hidden: false }
+    : { date: '', title: '', description: '', image: '', imagePath: '', organizerId: u.id, organizerName: u.username, track: '', trackSoon: false, trackData: null, start: '', province: '', level: -1 });
   let newBlob = null, trackData = v.trackData || null;
+  // Duplicar: còpies pròpies de la imatge i dels GPX (l'original no es toca mai, ni si després s'anul·la o s'esborra)
+  let dupExtras = [];
+  if (src) {
+    const toast0 = $('#app'); toast0.innerHTML = '<div class="wrap" style="padding-top:40px"><p class="muted">Preparant la còpia…</p></div>';
+    const copyTrack = async (t, url) => {
+      if (url) { try { const res = await fetch(url); if (res.ok) return GCTrack.parseGpx(await res.text()); } catch (e) { /* es fan servir els punts desats */ } }
+      return { ...t, pts: t.pts.map((p) => [...p]) };
+    };
+    const [img, main, ...xs] = await Promise.all([
+      src.image ? fetch(src.image).then((x) => (x.ok ? x.blob() : null)).catch(() => null) : null,
+      src.trackData ? copyTrack(src.trackData, src.gpxUrl) : null,
+      ...(src.extraTracks || []).map((x) => copyTrack(x, x.gpxUrl))]);
+    if (my !== seq) return;
+    if (img && /^image\//.test(img.type)) newBlob = img; else v.image = '';
+    trackData = main;
+    dupExtras = (src.extraTracks || []).map((x, i) => ({ title: x.title || '', data: xs[i], gpxPath: null, orig: false }));
+  }
   // Tracks addicionals (etapes, variants…): fins a 15 en total
   const MAX_TRACKS = 15;
-  let extras = (v.extraTracks || []).map((x) => ({ title: x.title || '', data: x, gpxPath: x.gpxPath || null, orig: true }));
+  let extras = src ? dupExtras : (v.extraTracks || []).map((x) => ({ title: x.title || '', data: x, gpxPath: x.gpxPath || null, orig: true }));
   // Ferm de cada track: es comença a calcular quan es tria el GPX (com l'altimetria) i es desa amb la sortida
   const surfJobs = new Map();
   const surfStart = (t) => {
@@ -699,12 +724,14 @@ async function form(id, my) {
   const surfInfo = (t) => (t && !DEMO ? `<span class="hint surf-line" data-surf="${surfKey(t)}" aria-live="polite">${surfLine(surfJobs.get(t))}</span>` : '');
   // Sortides que encara no tenen el ferm: es calcula en obrir el formulari
   if (r && v.trackData && !v.surface) [v.trackData, ...extras.map((x) => x.data)].forEach(surfStart);
+  if (src) [trackData, ...extras.map((x) => x.data)].forEach(surfStart);
   const multiOn = extras.length > 0 || !!v.trackTitle;
   const dateVal = v.date ? toLocalInput(new Date(v.date)) : '';
   $('#app').innerHTML = `<div class="wrap">
-    <a class="back" href="${r ? '#sortida-' + esc(rideKey(r)) : '#inici'}">← ${r ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
+    <a class="back" href="${r || src ? '#sortida-' + esc(rideKey(r || src)) : '#inici'}">← ${r || src ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
     <form class="formcard" id="rf" novalidate style="margin-top:0">
-      <h1>${r ? 'Edita la sortida' : 'Proposa una sortida'}</h1>
+      <h1>${r ? 'Edita la sortida' : src ? 'Duplica la sortida' : 'Proposa una sortida'}</h1>
+      ${src ? `<p class="dupnote"><b>És una còpia de «${esc(src.title)}».</b> Tria la nova data i canvia el que calgui. La sortida original no es modifica i la còpia comença sense inscripcions ni comentaris.</p>` : ''}
       <p>Els camps marcats com a opcionals es poden deixar en blanc. Amb el fitxer GPX, la fitxa mostrarà el dibuix del recorregut i l’altimetria.</p>
       <div class="grid2">
         <div class="field" data-f="date"><label for="fDate">Data i hora</label><input type="datetime-local" id="fDate" value="${esc(dateVal)}" ${r ? '' : `min="${toLocalInput(new Date())}"`}><span class="err" hidden></span></div>
@@ -715,8 +742,8 @@ async function form(id, my) {
       ${isAdmin() ? `<div class="field collab-opt"><label class="check"><input type="checkbox" id="fCollab" ${v.collab ? 'checked' : ''}><span><b>Col·laboració</b> · només administració<br><span class="hint">La sortida surt a l’apartat «Col·laboracions» i no a la portada de sortides socials. Els avantatges es configuren des de la fitxa.</span></span></label>
         <label class="check"><input type="checkbox" id="fHidden" ${v.hidden ? 'checked' : ''}><span><b>Amagada</b> · només administració<br><span class="hint">No la veu ningú fins que la mostris (des d’aquí o amb el botó de dalt de la fitxa). Va bé per preparar-la amb calma.</span></span></label></div>` : ''}
       <div class="field multiday" data-f="endDate">
-        <label class="check"><input type="checkbox" id="fMulti" ${v.endDate ? 'checked' : ''}>Dura més d’un dia (sortida de cap de setmana, bikepacking…)</label>
-        <div id="fEndWrap" ${v.endDate ? '' : 'hidden'} style="margin-top:10px"><label for="fEnd">Últim dia</label><input type="date" id="fEnd" value="${esc(v.endDate || '')}"><span class="hint">La data i l’hora de dalt són les de la sortida del primer dia. Fins a 15 dies.</span></div>
+        <label class="check"><input type="checkbox" id="fMulti" ${v.endDate || v.dupMulti ? 'checked' : ''}>Dura més d’un dia (sortida de cap de setmana, bikepacking…)</label>
+        <div id="fEndWrap" ${v.endDate || v.dupMulti ? '' : 'hidden'} style="margin-top:10px"><label for="fEnd">Últim dia</label><input type="date" id="fEnd" value="${esc(v.endDate || '')}"><span class="hint">La data i l’hora de dalt són les de la sortida del primer dia. Fins a 15 dies.</span></div>
         <span class="err" hidden></span></div>
       <div class="field" data-f="title"><label for="fTitle">Títol</label><input type="text" id="fTitle" maxlength="90" value="${esc(v.title)}" placeholder="Ex.: Gravel Osona i el Ter"><span class="err" hidden></span></div>
       <div class="field" data-f="description"><span class="lab" id="fDescL">Descripció</span>
@@ -2224,6 +2251,7 @@ async function route(keepScroll = false, quiet = false) {
     if ((m = h.match(/^sortida-([a-z0-9-]{1,100})$/i))) await detail(m[1].toLowerCase(), my);
     else if (h === 'proposa') await form(null, my);
     else if ((m = h.match(/^edita-([a-z0-9-]{1,100})$/i))) await form(m[1].toLowerCase(), my);
+    else if ((m = h.match(/^duplica-([a-z0-9-]{1,100})$/i))) await form(m[1].toLowerCase(), my, true);
     else if (h === 'colaboracions') await home(my, true);
     else if (h === 'administracio' || h.startsWith('administracio-')) await admin(my, h.slice(14));
     else if (h === 'compte') await account(my);
