@@ -20,6 +20,12 @@ window.createSupabaseStore = function (cfg) {
     const n = (v) => Math.max(0, Number(v) || 0);
     return { pts, loop: !!t.loop, down: n(t.down), km: n(t.km ?? km), up: n(t.up ?? up) };
   };
+  // Ferm calculat amb OpenStreetMap: només metres numèrics de cada categoria
+  const cleanSurface = (v) => {
+    if (!v || typeof v !== 'object' || !v.total || !Array.isArray(v.tracks)) return null;
+    const one = (o) => { const x = {}; for (const k of ['asfalt', 'pista', 'corriol', 'nd']) x[k] = Math.max(0, Number(o?.[k]) || 0); return x; };
+    return { at: v.at || null, total: one(v.total), tracks: v.tracks.slice(0, 15).map(one) };
+  };
   const LIST_COLS = 'id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,review_status,hidden,organizer:profiles!rides_organizer_id_fkey(username)';
   const slugify = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
@@ -39,6 +45,7 @@ window.createSupabaseStore = function (cfg) {
     // Primer track (els km i el desnivell propis van dins de track_points; distance_km és el total de tots els tracks)
     trackData: cleanTrack(r.track_points, r.distance_km, r.elevation_gain),
     trackTitle: r.track_title || '',
+    surface: cleanSurface(r.surface), surfaceState: r.surface_state || 'none',
     extraTracks: Array.isArray(r.extra_tracks) ? r.extra_tracks.map((x) => (x && typeof x === 'object' ? { ...cleanTrack(x, x.km, x.up), raw0: x } : null)).filter((x) => x && x.pts.length > 1).map(({ raw0: x, ...t }) => ({
       ...t, title: typeof x.title === 'string' ? x.title.slice(0, 60) : '',
       gpxPath: x.gpx_path || null, gpxUrl: x.gpx_path ? sb.storage.from(GPX).getPublicUrl(x.gpx_path, { download: `${r.slug || 'sortida'}-${slugify(x.title || 'track')}.gpx` }).data.publicUrl : '',
@@ -224,7 +231,10 @@ window.createSupabaseStore = function (cfg) {
       if (before) q = q.lt('id', before);
       return ok(await q).map((x) => ({ id: x.id, at: x.at, actor: x.actor_name, action: x.action, kind: x.target_kind, targetId: x.target_id, label: x.target_label, detail: x.detail || {} }));
     },
-    async systemStatus() { return ok(await sb.rpc('admin_system_status')); },
+    async systemStatus() {
+      const [st, sf] = await Promise.all([sb.rpc('admin_system_status'), sb.rpc('admin_surface_status')]);
+      return { ...ok(st), surface: sf.error ? null : sf.data };
+    },
     async adminDeleteUser(id) {
       const { error } = await sb.rpc('admin_delete_user', { target: id });
       if (error) { if (/target_admin|self_delete/.test(error.message)) throw new Error(error.message.match(/target_admin|self_delete/)[0]); throw error; }

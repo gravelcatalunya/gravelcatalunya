@@ -144,12 +144,23 @@ window.createDemoStore = function () {
   const isAdmin = () => active()?.role === 'admin';
 
   const RESERVED = (u) => /(^|[._])(admin|administracio|administrador|moderador|moderacio|suport|oficial|staff|root)([._]|$)/.test(u) || u.replace(/[._]/g, '').includes('gravelcatalunya');
+  const demoSurface = (r) => {
+    let h = 0; for (const ch of r.id + r.title) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const rnd = () => { h = (h * 1103515245 + 12345) >>> 0; return (h >>> 8) / 16777216; };
+    const tracks = [r.trackData, ...(r.extraTracks || [])].map((t) => {
+      const m = Math.round((t.km || 10) * 1000), a = 0.08 + rnd() * 0.3, c = rnd() < 0.5 ? rnd() * 0.15 : 0, nd = rnd() * 0.05;
+      const o = { asfalt: Math.round(m * a), corriol: Math.round(m * c), nd: Math.round(m * nd) }; o.pista = m - o.asfalt - o.corriol - o.nd; return o;
+    });
+    const total = { asfalt: 0, pista: 0, corriol: 0, nd: 0 }; tracks.forEach((t) => Object.keys(total).forEach((k) => { total[k] += t[k]; }));
+    return { at: new Date().toISOString(), tracks, total };
+  };
   const mapRide = (r) => ({
     id: r.id, slug: r.slug, date: r.date, endDate: r.endDate || null, title: r.title, description: r.description, imagePath: r.image, image: r.image,
     organizerId: r.organizerId, organizerName: nameOf(r.organizerId), track: r.track, start: r.start || '',
     province: r.province, level: r.level, count: r.participants.length, trackSoon: !!r.trackSoon, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
     thumb: r.trackData ? window.GCTrack.thumbPath(r.trackData) : '',
     trackData: r.trackData || null, trackTitle: r.trackTitle || '', extraTracks: (r.extraTracks || []).map((x) => ({ ...x, gpxUrl: '' })),
+    surface: r.surface || null, surfaceState: r.trackData ? (r.surface ? 'done' : 'pending') : 'none',
     km: r.trackData ? Math.round([r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.km || 0), 0) * 10) / 10 : null,
     up: r.trackData ? [r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.up || 0), 0) : null,
     hasPerks: !!r.perks, collab: !!r.collab,
@@ -221,6 +232,8 @@ window.createDemoStore = function () {
     async getRide(key, loggedIn) {
       const r = S.rides.find((x) => x.slug === key || x.id === key) || S.rides.find((x) => (x.aliases || []).includes(key));
       if (!r || !canSee(r)) return wait(null);
+      // A la demo el ferm és d'exemple (a l'app real el calcula Supabase amb OpenStreetMap uns minuts després de desar el track)
+      if (r.trackData && !r.surface && Date.now() - (r.surfaceAsk || 0) > 8000) { r.surface = demoSurface(r); save(); }
       const ride = mapRide(r);
       ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
@@ -280,6 +293,7 @@ window.createDemoStore = function () {
         fields.hidden = isAdmin() && typeof d.hidden === 'boolean' ? d.hidden : !!r.hidden;
         if (!isAdmin() && r.reviewStatus === 'rejected') fields.reviewStatus = 'pending';   // es torna a revisar
         const prev = { ...r }; Object.assign(r, fields);
+        if (JSON.stringify(prev.trackData || null) !== JSON.stringify(r.trackData || null) || JSON.stringify(prev.extraTracks || []) !== JSON.stringify(r.extraTracks || [])) { r.surface = null; r.surfaceAsk = Date.now(); }
         if (isAdmin() && prev.organizerId !== u.id) {
           const MAPF = { title: 'title', description: 'description', date: 'date', endDate: 'end_day', start: 'start_place', province: 'province', level: 'difficulty', track: 'track_url', image: 'image_path', trackData: 'track_points', extraTracks: 'extra_tracks', organizerId: 'organizer_id' };
           const ch = Object.keys(MAPF).filter((k) => JSON.stringify(prev[k] ?? null) !== JSON.stringify(r[k] ?? null)).map((k) => MAPF[k]);
@@ -300,7 +314,7 @@ window.createDemoStore = function () {
       fields.hidden = isAdmin() && !!d.hidden;
       // La primera sortida d’un compte queda pendent de revisió
       fields.reviewStatus = isAdmin() || S.rides.some((x) => x.organizerId === u.id && (x.reviewStatus || 'published') === 'published') ? 'published' : 'pending';
-      const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] };
+      const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [], surfaceAsk: Date.now() };
       S.rides.push(r);
       try { save(); } catch (e) { S.rides.pop(); throw e; }
       return wait(r.slug);
@@ -389,7 +403,7 @@ window.createDemoStore = function () {
       const h = (n) => new Date(Date.now() - n * 36e5).toISOString();
       return wait({ cap: 280, sent_today: 23 + today, skipped_today: 1, pending: 0, failed: 0, sent_7d: 142 + today, last_sent: h(0.3), oldest_pending: null, errors: [],
         last_backup: h(52), backup_partial: null, pages_changed: h(5), pages_done: h(4.9), db_bytes: 38.4e6, storage_bytes: 212e6,
-        cron: { status: 'succeeded', at: h(0.12), message: '1 row' } });
+        cron: { status: 'succeeded', at: h(0.12), message: '1 row' }, surface: { pending: S.rides.filter((r) => r.trackData && !r.surface).length, done: S.rides.filter((r) => r.surface).length, error: 0 } });
     },
     async adminDeleteUser(id) {
       if (!isAdmin()) deny('No permès.');

@@ -380,7 +380,7 @@ async function detail(id, my) {
         </div>
       </aside>
       <div class="dmain">
-        <div class="card"><h2>Recorregut</h2>${r.trackData ? '<div id="trk"></div>' : noGpx}</div>
+        <div class="card"><h2>Recorregut</h2>${r.trackData ? `<div id="trk"></div>${surfaceHTML(r)}` : noGpx}</div>
         <div class="card"><h2>La sortida</h2><div class="rich">${cleanRich(r.description)}</div></div>
         <div class="card"><h2>Comentaris</h2>${comments}</div>
       </div>
@@ -491,6 +491,45 @@ function downloadText(text, type, name) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
 }
 // Tots els tracks de la sortida, amb títol (el primer és el de sempre)
+/* ---------- Ferm del recorregut (OpenStreetMap) ---------- */
+const SURF = [['asfalt', 'Asfalt'], ['pista', 'Pista'], ['corriol', 'Corriol'], ['nd', 'Sense dades']];
+// Percentatges enters que sumen 100 (mètode del residu més gran)
+function surfPct(o) {
+  const tot = SURF.reduce((n, [k]) => n + (o[k] || 0), 0); if (!tot) return null;
+  const raw = SURF.map(([k]) => ((o[k] || 0) / tot) * 100), fl = raw.map(Math.floor);
+  let left = 100 - fl.reduce((a, b) => a + b, 0);
+  raw.map((v, i) => [v - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } });
+  return Object.fromEntries(SURF.map(([k], i) => [k, fl[i]]));
+}
+function surfSummary(p) {
+  if (p.nd >= 50) return 'Bona part del recorregut no té el ferm indicat a OpenStreetMap.';
+  if (p.asfalt >= 80) return 'Gairebé tot asfalt.';
+  if (p.pista >= 70) return 'Majoritàriament pista: terreny de gravel.';
+  if (p.corriol >= 25) return 'Amb trams de corriol: més tècnic, en algun punt pot caldre baixar de la bici.';
+  if (p.asfalt >= 50) return 'Més asfalt que pista.';
+  if (p.pista >= 50) return 'Més pista que asfalt.';
+  return 'Recorregut mixt.';
+}
+function surfBar(o, p, cls = '') {
+  const km = (m) => fmtNum(m / 1000, m < 10000 ? 1 : 0);
+  return `<div class="surf-bar${cls}" role="img" aria-label="${esc(SURF.filter(([k]) => p[k]).map(([k, l]) => `${l} ${p[k]} %`).join(', '))}">${SURF.filter(([k]) => o[k] > 0)
+    .map(([k, l]) => `<span class="sf-${k}" style="flex-grow:${o[k]}" title="${esc(l)}: ${km(o[k])} km (${p[k]} %)"></span>`).join('')}</div>`;
+}
+function surfaceHTML(r) {
+  const s = r.surface;
+  if (!s) return r.surfaceState === 'pending' && canEdit(r) ? '<p class="hint surf-wait">El ferm del recorregut (asfalt, pista i corriol) es calcularà automàticament en uns minuts.</p>' : '';
+  const p = surfPct(s.total); if (!p) return '';
+  const km = (m) => fmtNum(m / 1000, m < 10000 ? 1 : 0);
+  const tracks = allTracks(r), per = tracks.length > 1 && s.tracks.length === tracks.length;
+  return `<section class="surf" aria-labelledby="surfH"><h3 id="surfH">Ferm</h3>
+    ${surfBar(s.total, p)}
+    <ul class="surf-leg">${SURF.filter(([k]) => k !== 'nd' || s.total.nd > 0).map(([k, l]) => `<li><span class="sf-dot sf-${k}" aria-hidden="true"></span>${l} <b>${p[k]} %</b><small>${km(s.total[k])} km</small></li>`).join('')}</ul>
+    ${per ? `<ul class="surf-tracks" aria-label="Ferm de cada track">${s.tracks.map((t, i) => { const q = surfPct(t); return q ? `<li>
+      <span class="surf-tt"><span class="sf-tdot" style="background:${GCTrack.colorOf(i)}" aria-hidden="true"></span>${esc(tracks[i].title)}</span>
+      ${surfBar(t, q, ' sm')}<span class="surf-tp">${SURF.filter(([k]) => q[k] && k !== 'nd').map(([k, l]) => `${l.toLowerCase()} ${q[k]} %`).join(' · ') || 'sense dades'}</span></li>` : ''; }).join('')}</ul>` : ''}
+    <p class="surf-note">${esc(surfSummary(p))} Calculat amb dades d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>: el terreny real pot haver canviat.</p>
+  </section>`;
+}
 function allTracks(r) {
   if (!r.trackData) return [];
   return [{ ...r.trackData, title: r.trackTitle || 'Track 1', gpxUrl: r.gpxUrl },
@@ -1387,6 +1426,11 @@ function statusChecks(s) {
   const pagesOk = !s.pages_changed || (s.pages_done && new Date(s.pages_done) >= new Date(s.pages_changed));
   out.push({ k: 'pages', t: 'Pàgines per compartir', st: pagesOk || age(s.pages_changed) < HOUR ? 'ok' : 'warn', big: pagesOk ? 'Al dia' : 'Pendents',
     sub: pagesOk ? (s.pages_done ? `Última actualització ${relTime(s.pages_done)}` : '') : `Hi ha canvis de ${relTime(s.pages_changed)} que encara no s’han publicat` });
+  if (s.surface) {
+    const f = s.surface;
+    out.push({ k: 'surf', t: 'Ferm dels recorreguts', st: f.error ? 'warn' : f.pending > 12 ? 'warn' : 'ok', big: f.pending ? `${fmtNum(f.pending)} <small>per calcular</small>` : 'Al dia',
+      sub: `${fmtNum(f.done)} sortides calculades amb OpenStreetMap${f.error ? ` · ${f.error} no s’han pogut calcular (es tornarà a provar si se’n canvia el track)` : ''}` });
+  }
   const dbPct = Math.round(((s.db_bytes || 0) / 500e6) * 100);
   out.push({ k: 'db', t: 'Base de dades', st: dbPct >= 90 ? 'bad' : dbPct >= 75 ? 'warn' : 'ok', big: `${fmtBytes(s.db_bytes || 0)} <small>de 500 MB</small>`, bar: Math.min(100, dbPct), sub: 'Límit del pla gratuït de Supabase' });
   if (s.storage_bytes != null) {
