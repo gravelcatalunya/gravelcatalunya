@@ -67,6 +67,8 @@ function errText(e) {
   if (code === 'email_address_not_authorized') return 'Ara mateix no podem enviar correus a aquesta adreça. Prova amb un altre correu o escriu-nos.';
   if (code === 'signup_disabled' || /signups not allowed/i.test(m)) return 'Ara mateix no es poden crear comptes nous.';
   if (code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'S’han enviat massa correus en poca estona. Torna-ho a provar d’aquí a una hora.';
+  // Falta executar alguna migració a Supabase (taula o columna que encara no existeix)
+  if (code === 'PGRST205' || code === '42P01' || code === '42703') return isAdmin() ? `A la base de dades li falta una actualització: executa les migracions pendents de la carpeta supabase al SQL Editor (codi: ${code}).` : 'Aquesta secció encara no està disponible. Torna-ho a provar més tard.';
   if (/comment_blocked/.test(m)) return 'El comentari conté paraules que no estan permeses. Revisa’l, si us plau.';
   if (/comment_spam/.test(m)) return 'Sembla spam: com a màxim un enllaç per comentari (els comptes nous encara no en poden posar) i sense caràcters repetits.';
   if (/comment_duplicate/.test(m)) return 'Ja has enviat aquest mateix comentari fa poc.';
@@ -2257,7 +2259,7 @@ function openLogin(tab = 'in') {
 let shopsCache = [];
 async function loadShops(my) {
   let list = [];
-  try { list = await store.listShops(!!active() || isAdmin()); } catch (e) { if (my === seq) $('#shopList').innerHTML = `<div class="empty">No s’han pogut carregar els establiments. ${esc(errText(e))}</div>`; return; }
+  try { list = await store.listShops(!!active() || isAdmin()); } catch (e) { if (my === seq && !isAdmin() && /PGRST205|42P01/.test(String(e?.code))) { $('#shopList').innerHTML = '<div class="empty">Aviat hi trobaràs establiments amb avantatges.</div>'; return; } if (my === seq) $('#shopList').innerHTML = `<div class="empty">No s’han pogut carregar els establiments. ${esc(errText(e))}</div>`; return; }
   if (my !== seq || !$('#shopList')) return;
   shopsCache = list;
   $('#shopList').innerHTML = `${isAdmin() ? '<div class="shops-admin"><button type="button" class="btn" id="shopAdd">➕ Afegeix un establiment</button></div>' : ''}
