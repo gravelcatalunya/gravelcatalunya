@@ -7,7 +7,7 @@ const DEMO = store.mode === 'demo';
 
 const PROV = ['Barcelona', 'Tarragona', 'Lleida', 'Girona', 'Fora de Catalunya'];
 // Icona 🏅 amb el nombre de medalles de l'any al costat d'un nom (només si en té alguna)
-const medalBadge = (r, id) => { const n = r?.medalCounts?.[id]; return n ? `<span class="mbadge" title="${n} medall${n === 1 ? 'a' : 'es'} el ${new Date().getFullYear()}" aria-label="${n} medall${n === 1 ? 'a' : 'es'}">🏅${n}</span>` : ''; };
+const medalBadge = (r, id) => { const n = r?.medalCounts?.[id]; return n ? `<span class="mbadge" title="${n} medall${n === 1 ? 'a' : 'es'} el ${new Date().getFullYear()}" aria-label="${n} medall${n === 1 ? 'a' : 'es'}"><i aria-hidden="true">🏅</i><b>${n}</b></span>` : ''; };
 // Medalles: l'administració les pot desactivar per a tothom (app_settings, clau «medals»)
 const medalsEnabled = async () => { try { const v = await store.getSetting('medals'); return !(v && v.enabled === false); } catch (e) { return true; } };
 // Medalles anuals (es calculen a la base de dades; aquí només hi ha els textos)
