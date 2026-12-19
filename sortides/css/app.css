@@ -1024,3 +1024,10 @@ nav.main a{white-space:nowrap}
 .surf-wait{margin-top:16px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sf-asfalt{background:#CED4DA}}
 :root[data-theme="dark"] .sf-asfalt{background:#CED4DA}
+.surf-wait{display:flex;align-items:center;gap:10px}
+.surf-spin{width:16px;height:16px;flex:none;border-radius:50%;border:2px solid var(--line);border-top-color:var(--brand);animation:surfspin .9s linear infinite}
+@keyframes surfspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.surf-spin{animation:none}}
+.surf{animation:surfin .35s ease}
+@keyframes surfin{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.surf{animation:none}}

@@ -233,7 +233,7 @@ window.createDemoStore = function () {
       const r = S.rides.find((x) => x.slug === key || x.id === key) || S.rides.find((x) => (x.aliases || []).includes(key));
       if (!r || !canSee(r)) return wait(null);
       // A la demo el ferm és d'exemple (a l'app real el calcula Supabase amb OpenStreetMap uns minuts després de desar el track)
-      if (r.trackData && !r.surface && Date.now() - (r.surfaceAsk || 0) > 8000) { r.surface = demoSurface(r); save(); }
+      if (r.trackData && !r.surface && Date.now() - (r.surfaceAsk || 0) > 6000) { r.surface = demoSurface(r); save(); }
       const ride = mapRide(r);
       ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];

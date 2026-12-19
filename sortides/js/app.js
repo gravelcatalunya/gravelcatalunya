@@ -452,6 +452,7 @@ async function detail(id, my) {
   $('#gpxRide')?.addEventListener('click', () => downloadGpx(r));
   $('#cancelRide')?.addEventListener('click', () => openCancel(r));
   $('#msgRide')?.addEventListener('click', () => openMessage(r, joined));
+  if (r.trackData && !r.surface && r.surfaceState === 'pending' && canEdit(r)) pollSurface(r, my);
   $('#uncancel')?.addEventListener('click', async (e) => {
     if (!await confirmDlg('La sortida tornarà a estar activa i la gent s’hi podrà tornar a apuntar.', 'Reactiva la sortida')) return;
     try { await store.setCancelled(r.id, false, ''); toast('Sortida reactivada.'); route(true); } catch (err) { toast(errText(err)); }
@@ -517,7 +518,7 @@ function surfBar(o, p, cls = '') {
 }
 function surfaceHTML(r) {
   const s = r.surface;
-  if (!s) return r.surfaceState === 'pending' && canEdit(r) ? '<p class="hint surf-wait">El ferm del recorregut (asfalt, pista i corriol) es calcularà automàticament en uns minuts.</p>' : '';
+  if (!s) return r.surfaceState === 'pending' && canEdit(r) ? '<p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span>Calculant el ferm del recorregut (asfalt, pista i corriol)… Sol trigar menys d’un minut i apareixerà aquí sol.</p>' : '';
   const p = surfPct(s.total); if (!p) return '';
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 1 : 0);
   const tracks = allTracks(r), per = tracks.length > 1 && s.tracks.length === tracks.length;
@@ -529,6 +530,18 @@ function surfaceHTML(r) {
       ${surfBar(t, q, ' sm')}<span class="surf-tp">${SURF.filter(([k]) => q[k] && k !== 'nd').map(([k, l]) => `${l.toLowerCase()} ${q[k]} %`).join(' · ') || 'sense dades'}</span></li>` : ''; }).join('')}</ul>` : ''}
     <p class="surf-note">${esc(surfSummary(p))} Calculat amb dades d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>: el terreny real pot haver canviat.</p>
   </section>`;
+}
+// Mentre es calcula el ferm, la fitxa es torna a consultar cada 8 segons (fins a 4 minuts) i el mostra quan és a punt
+function pollSurface(r, my) {
+  let n = 0;
+  const tick = async () => {
+    if (my !== seq || !$('.surf-wait') || n++ > 30) return;
+    const x = await store.getRide(r.id, !!ME).catch(() => null);
+    if (my !== seq) return;
+    if (x?.surface) { const w = $('.surf-wait'); if (w) w.outerHTML = surfaceHTML(x); return; }
+    setTimeout(tick, 8000);
+  };
+  setTimeout(tick, 8000);
 }
 function allTracks(r) {
   if (!r.trackData) return [];
