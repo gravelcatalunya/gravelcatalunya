@@ -200,6 +200,37 @@ function rideWhen(r, open = true) {
   const a = new Date(r.date);
   return `${rangeLong(r)} • sortida a les ${hour(a)}`;
 }
+/* ---------- Eines de la sortida (qui organitza i administració), amb icones ---------- */
+const RT_ICONS = {
+  edit: '<path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  write: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  undo: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  move: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+};
+function rideToolsHTML(r, joined, open) {
+  const key = esc(rideKey(r));
+  const tile = (o) => {
+    const inner = `<span class="rt-i" aria-hidden="true"><svg viewBox="0 0 24 24">${RT_ICONS[o.ico]}</svg></span><span class="rt-l">${o.label}</span>`;
+    const attrs = `class="rt${o.danger ? ' danger' : ''}" title="${esc(o.title)}" aria-label="${esc(o.title)}"`;
+    return o.href ? `<a ${attrs} href="${o.href}">${inner}</a>` : `<button type="button" ${attrs} id="${o.id}">${inner}</button>`;
+  };
+  const own = [
+    tile({ ico: 'edit', label: 'Edita', title: 'Edita la sortida', href: `#edita-${key}` }),
+    tile({ ico: 'copy', label: 'Duplica', title: 'Duplica la sortida (per exemple, per passar-la a un altre dia)', href: `#duplica-${key}` }),
+    r.count > (joined ? 1 : 0) ? tile({ ico: 'write', label: 'Avisa els inscrits', title: 'Avisa les persones apuntades d’un canvi (els arriba per correu)', id: 'msgRide' }) : '',
+    open ? (r.cancelled ? tile({ ico: 'undo', label: 'Reactiva', title: 'Reactiva la sortida', id: 'uncancel' })
+      : tile({ ico: 'ban', label: 'Anul·la', title: 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
+  ].join('');
+  const adm = isAdmin() ? [
+    tile({ ico: 'move', label: r.collab ? 'Passa a social' : 'Passa a col·lab.', title: r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions', id: 'collabRide' }),
+    tile({ ico: 'trash', label: 'Esborra', title: 'Esborra la sortida definitivament', id: 'delRide', danger: true }),
+  ].join('') : '';
+  return `<div class="ride-tools"><p class="rt-h">Gestiona la sortida</p><div class="rt-grid">${own}</div></div>
+    ${adm ? `<div class="ride-tools admin"><p class="rt-h">Administració</p><div class="rt-grid">${adm}</div></div>` : ''}`;
+}
 // Portada: només el dia (o els dies), sense hora ni descripció, perquè sigui compacta
 function featWhen(r) {
   if (r.endDate) return rangeLong(r);
@@ -382,7 +413,7 @@ async function detail(id, my) {
           ${r.start ? `<div><dt>Punt de sortida</dt><dd>${esc(r.start)}<br><a href="${esc(mapsLink(r.start))}" target="_blank" rel="noopener">Obre a Google Maps</a></dd>
             ${CFG.EMBED_MAP ? `<iframe class="map-embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Mapa del punt de sortida" src="${esc(mapsEmbed(r.start))}"></iframe>` : ''}</div>` : ''}
         </dl>
-        ${canEdit(r) ? `<div class="owner-actions"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita la sortida</a>${ME && r.organizerId === ME.id ? `<a class="btn ghost small" href="#duplica-${esc(rideKey(r))}" title="Crea una sortida nova a partir d’aquesta (per exemple, per passar-la a un altre dia)">Duplica</a>` : ''}${r.count > (joined ? 1 : 0) ? '<button class="btn ghost small" id="msgRide">Escriu a les persones apuntades</button>' : ''}${open ? (r.cancelled ? '<button class="btn ghost small" id="uncancel">Reactiva la sortida</button>' : '<button class="btn danger small" id="cancelRide">Anul·la la sortida</button>') : ''}${isAdmin() ? `<button class="btn ghost small" id="collabRide">${r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions'}</button><button class="btn danger small" id="delRide">Esborra</button>` : ''}</div>` : ''}
+        ${canEdit(r) ? rideToolsHTML(r, joined, open) : ''}
         </div>
       </aside>
       <div class="dmain">
@@ -682,13 +713,13 @@ async function form(id, my, dup = false) {
   // Duplicar: es fa servir la sortida com a model d'una sortida nova (només qui l'ha creada)
   let src = null;
   if (dup && r) {
-    if (r.organizerId !== ME.id) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només qui ha creat aquesta sortida la pot duplicar.</div></div>`; return; }
+    if (!canEdit(r)) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només qui ha creat aquesta sortida o l’administració la poden duplicar.</div></div>`; return; }
     src = r; r = null;
   }
   if (id && !r && !src) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix.</div></div>`; return; }
   if (r && !canEdit(r)) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Només l’organitzador/a o l’administració poden editar aquesta sortida.</div></div>`; return; }
   const v = r || (src ? { ...src, id: null, slug: null, date: '', endDate: '', dupMulti: !!src.endDate, imagePath: '', gpxPath: null, extraTracks: [],
-      organizerId: u.id, organizerName: u.username, surface: null, cancelled: false, collab: false, hidden: false }
+      organizerId: isAdmin() ? src.organizerId : u.id, organizerName: isAdmin() ? src.organizerName : u.username, surface: null, cancelled: false, collab: false, hidden: false }
     : { date: '', title: '', description: '', image: '', imagePath: '', organizerId: u.id, organizerName: u.username, track: '', trackSoon: false, trackData: null, start: '', province: '', level: -1 });
   let newBlob = null, trackData = v.trackData || null;
   // Duplicar: còpies pròpies de la imatge i dels GPX (l'original no es toca mai, ni si després s'anul·la o s'esborra)
