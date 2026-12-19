@@ -1280,6 +1280,7 @@ const ADM_ICONS = {
   anul: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   historial: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
   estat: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  missatges: '<path d="M3.5 6.5h17v11h-17z"/><path d="M3.5 7l8.5 6.5L20.5 7"/>',
   cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
   web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
 };
@@ -1291,8 +1292,8 @@ function admHead(title, sub) {
 async function admin(my, sec = '') {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
   // Pantalla d’inici: ginys amb les xifres clau i la graella d’icones
-  const [users, rides, mod, views, words, status] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
-    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null)]);
+  const [users, rides, mod, views, words, status, msgs] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
+    store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null), store.adminMessages(null, 40).catch(() => [])]);
   if (my !== seq) return;
   const pending = mod.filter((r) => r.reviewStatus === 'pending').length;
   const hidden = mod.filter((r) => r.hidden).length;
@@ -1325,6 +1326,7 @@ async function admin(my, sec = '') {
         ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
         ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
         ${app('colaboracions', 'Avantatges', '#avantatges', { n: collabs, title: `${collabs} esdeveniment${collabs === 1 ? '' : 's'} amb avantatges previst${collabs === 1 ? '' : 's'}` })}
+        ${(() => { const m7 = msgs.filter((m) => Date.now() - new Date(m.at) < 7 * 864e5).length; return app('missatges', 'Missatges', '#administracio-missatges', { n: m7, title: `${m7} missatge${m7 === 1 ? '' : 's'} a persones inscrites els últims 7 dies` }); })()}
         ${app('historial', 'Historial', '#administracio-historial', { title: 'Qui ha fet cada canvi d’administració, i quan' })}
         ${app('estat', 'Estat', '#administracio-estat', status ? { n: issues, alert: issues > 0, ok: !issues, title: issues ? `${issues} aspecte${issues > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament' } : { title: 'Estat del sistema' })}
         ${app('proposa', 'Nova sortida', '#proposa')}
@@ -1735,6 +1737,45 @@ async function admHistory(my, box) {
   });
 }
 
+/* ---------- Missatges a les persones inscrites (còpia per a l'administració) ---------- */
+let msgFilter = 'tot';
+async function admMessages(my, box) {
+  let items = await store.adminMessages(null, 40).catch(() => null);
+  if (my !== seq) return;
+  if (!items) { box.innerHTML = `${admHead('Missatges', '')}<div class="empty">No s’han pogut carregar els missatges. Comprova que s’ha executat la migració dels missatges (migracio-missatges.sql).</div>`; return; }
+  let more = items.length === 40;
+  box.innerHTML = `${admHead('Missatges', 'Còpia dels correus que qui organitza (o l’administració) envia a les persones inscrites amb «Avisa les persones inscrites». Es guarden un any i no es poden modificar.')}
+    <div class="adm-tools"><input class="search" type="search" id="msgQ" placeholder="Cerca per persona, sortida o text…" maxlength="60" aria-label="Cerca als missatges" autocomplete="off"></div>
+    <div class="chips adm-chips" role="group" aria-label="Filtra els missatges">${[['tot', 'Tots'], ['organizer', 'De qui organitza'], ['admin', 'De l’administració']].map(([k, l]) => `<button type="button" class="chip" data-mf="${k}" aria-pressed="${msgFilter === k}">${l}</button>`).join('')}</div>
+    <div id="msgList"></div>`;
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const draw = () => {
+    const q = norm($('#msgQ').value.trim());
+    const list = items.filter((m) => (msgFilter === 'tot' || m.role === msgFilter) && (!q || norm(`${m.sender} ${m.rideTitle} ${m.subject} ${m.body}`).includes(q)));
+    let html = list.map((m) => `<details class="amsg">
+        <summary><span class="amsg-top"><b>${m.sender ? `<a href="#perfil-${esc(m.sender)}">${esc(m.sender)}</a>` : 'Compte esborrat'}</b>${m.role === 'admin' ? '<span class="amsg-tag">Administració</span>' : ''}
+          <time datetime="${esc(m.at)}">${dateShort(m.at)} · ${timeShort(m.at)}</time></span>
+          <span class="amsg-subj">${esc(m.subject)}</span>
+          <span class="amsg-meta">${m.slug ? `<a href="#sortida-${esc(m.slug)}">${esc(m.rideTitle)}</a>` : esc(m.rideTitle || 'Sortida esborrada')} · enviat a ${m.recipients} ${m.recipients === 1 ? 'persona' : 'persones'}</span></summary>
+        <div class="amsg-body">${esc(m.body).replace(/\n/g, '<br>')}</div></details>`).join('');
+    if (!list.length) html = `<p class="muted adm-empty">${items.length ? 'Cap missatge coincideix amb la cerca.' : 'Encara no s’ha enviat cap missatge a les persones inscrites.'}</p>`;
+    if (more) html += '<p class="adm-more"><button type="button" class="btn ghost small" id="msgMore">Carrega’n més</button></p>';
+    $('#msgList').innerHTML = html;
+  };
+  draw();
+  box.querySelector('.adm-chips').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-mf]'); if (!c) return;
+    msgFilter = c.dataset.mf; $$('[data-mf]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c))); draw();
+  });
+  $('#msgQ').addEventListener('input', draw);
+  $('#msgList').addEventListener('click', async (e) => {
+    const b = e.target.closest('#msgMore'); if (!b) return;
+    await busy(b, async () => {
+      try { const next = await store.adminMessages(items[items.length - 1].id, 40); items = items.concat(next); more = next.length === 40; draw(); } catch (err) { toast(errText(err)); }
+    });
+  });
+}
+
 /* ---------- Estat del sistema ---------- */
 const HOUR = 36e5;
 function statusChecks(s) {
@@ -1816,7 +1857,7 @@ async function admStatus(my, box) {
   });
 }
 
-const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, estat: admStatus };
+const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, missatges: admMessages, estat: admStatus };
 
 /* ---------------- Perfil ---------------- */
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString('ca', { maximumFractionDigits: d });
@@ -1979,11 +2020,11 @@ function legalHTML() {
     ${sec(6, 'Durant quant de temps les guardem', `<p>Guardem les dades mentre el teu compte existeixi. Quan l’esborres, se suprimeixen de manera definitiva el compte, el nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen al calendari sense el teu nom. Les còpies de seguretat del proveïdor de la base de dades s’eliminen automàticament al cap d’un temps limitat.</p>`)}
     ${sec(7, 'Qui ens ajuda a prestar el servei', `<p>No cedim les dades a ningú. Per fer funcionar l’app fem servir aquests proveïdors, que només hi accedeixen per prestar-nos el servei:</p>
     <ul>
-      <li><strong>Supabase:</strong> base de dades, comptes i imatges.</li>
-      <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
-      <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
-      <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
-      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut als servidors públics d’OpenStreetMap (valhalla1.openstreetmap.de i, si no respon, els servidors Overpass: overpass-api.de, overpass.kumi.systems, overpass.private.coffee, maps.mail.ru, overpass.openstreetmap.fr i overpass.osm.jp).</li>
+      <li><strong>Supabase:</strong> base de dades, comptes i imatges allotjades.</li>
+      <li><strong>GitHub Pages:</strong> allotjament de la pàgina. Quan l’obres, rep la teva adreça IP.</li>
+      <li><strong>Cloudflare Turnstile:</strong> verificació anti-spam.</li>
+      <li><strong>Brevo:</strong> proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes, l’altimetria i el ferm de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP.</li>
       <li><strong>Open-Meteo:</strong> previsió meteorològica de les fitxes. El teu navegador hi envia les coordenades de l’inici del recorregut (o el nom de la població) i rep la teva adreça IP.</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
