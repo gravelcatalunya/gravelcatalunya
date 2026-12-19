@@ -1,7 +1,7 @@
 // Service worker de l’app de sortides.
 // Primer intenta la xarxa (així sempre es veu la versió nova) i, si no hi ha
 // connexió, mostra la darrera còpia guardada. No guarda mai dades de Supabase.
-const CACHE = 'gc-sortides-v36';
+const CACHE = 'gc-sortides-v37';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/app.js', 'js/track.js',
   'js/data-supabase.js', 'js/data-demo.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 

@@ -26,7 +26,7 @@ window.createSupabaseStore = function (cfg) {
     const one = (o) => { const x = {}; for (const k of ['asfalt', 'pista', 'corriol', 'nd']) x[k] = Math.max(0, Number(o?.[k]) || 0); return x; };
     return { at: v.at || null, total: one(v.total), tracks: v.tracks.slice(0, 15).map(one) };
   };
-  const LIST_COLS = 'id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_only_here,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,review_status,hidden,organizer:profiles!rides_organizer_id_fkey(username)';
+  const LIST_COLS = 'id,slug,cancelled,cancel_reason,date,title,image_path,organizer_id,track_url,start_place,description,track_soon,track_thumb,province,difficulty,signups_count,distance_km,elevation_gain,has_perks,end_day,is_collab,review_status,hidden,organizer:profiles!rides_organizer_id_fkey(username)';
   const slugify = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
   const ok = ({ data, error }) => { if (error) throw error; return data; };
@@ -136,7 +136,9 @@ window.createSupabaseStore = function (cfg) {
       if (loggedIn) {
         const [s, c, pk] = await Promise.all([
           sb.from('signups').select('user_id,created_at,profile:profiles!signups_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
-          sb.from('comments').select('id,body,created_at,edited_at,user_id,parent_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at'),
+          sb.from('comments').select('id,body,created_at,edited_at,user_id,parent_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at')
+            // Si encara no s'ha executat la migració de les respostes, es llegeixen sense
+            .then((res) => (res.error?.code === '42703' ? sb.from('comments').select('id,body,created_at,edited_at,user_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at') : res)),
           // Avantatges: la base de dades només els torna a persones registrades amb el compte actiu
           sb.from('ride_perks').select('title,partner,note,items').eq('ride_id', r.id).maybeSingle(),
         ]);
