@@ -28,7 +28,7 @@
   <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
   <!-- La primera foto es demana de seguida, abans que els estils i les fonts -->
   <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 100vw" type="image/webp" fetchpriority="high">
-  <link rel="stylesheet" href="css/web.css?v=2">
+  <link rel="stylesheet" href="css/web.css?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
@@ -92,15 +92,15 @@
 
       <div class="text-center max-w-4xl mx-auto mb-10">
         <div class="inline-flex items-center gap-2 bg-brand-black text-white px-4 py-1.5 rounded-full mb-4 shadow-xl border border-brand-turquoise/40">
-          <span class="w-2.5 h-2.5 rounded-full bg-brand-turquoise live-dot" aria-hidden="true"></span>
+          <span class="w-2.5 h-2.5 shrink-0 rounded-full bg-brand-turquoise live-dot" aria-hidden="true"></span>
           <span class="text-[11px] font-extrabold uppercase tracking-widest">Gravel Catalunya és la comunitat més gran del Gravel català</span>
         </div>
 
         <h1 class="font-display font-black text-5xl sm:text-7xl text-brand-black tracking-tighter leading-[0.9] uppercase italic mb-4">
-          PUR GRAVEL. <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-turquoise via-teal-600 to-brand-darkturquoise">PURA AVENTURA.</span>
+          PUR GRAVEL. <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-turquoise via-teal-600 to-brand-darkturquoise box-decoration-clone px-[0.14em] -mx-[0.14em]">PURA AVENTURA.</span>
         </h1>
 
-        <p class="text-slate-800 font-bold text-base sm:text-xl max-w-2xl mx-auto">
+        <p class="text-slate-800 font-bold text-base sm:text-xl mx-auto text-balance lg:whitespace-nowrap">
           Sortides socials gratuïtes, bikepackings i esdeveniments mentre coneixem el territori.
         </p>
       </div>
