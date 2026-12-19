@@ -1446,3 +1446,6 @@ details.mdl-fold[open] .wx-hint{display:inline}
 .mdl-fold .pcols{margin-top:14px}
 .mdl-public{margin:12px 0 0}
 details.mdl-fold > summary h2{text-transform:uppercase}
+/* Mòbil i tauleta: la capçalera del perfil va en una sola columna (aquesta regla ha d'anar al final) */
+@media (max-width:860px){.mdl-top{grid-template-columns:minmax(0,1fr)}.mdl-who{min-width:0}}
+@media (max-width:420px){.mdl-chip{font-size:.72rem}.mdl-who h1{font-size:1.3rem}.mdl-sec .mdl-art{width:48px;height:62px}}
