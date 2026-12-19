@@ -26,6 +26,8 @@
   <meta name="twitter:image" content="https://www.gravelcatalunya.com/img/logo.png">
 
   <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
+  <!-- La primera foto es demana de seguida, abans que els estils i les fonts -->
+  <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 100vw" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="css/web.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,8 +108,8 @@
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto pt-4">
 
         <div class="relative group h-96 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/80 transform hover:-translate-y-1 transition-transform">
-          <img src="img/caixa1.jpg" alt="Ciclistes fent bikepacking" fetchpriority="high" decoding="async"
-            class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700">
+          <picture><source srcset="img/caixa1-640.webp 640w, img/caixa1-1080.webp 1080w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp"><img src="img/caixa1.jpg" width="1080" height="1440" alt="Ciclistes fent bikepacking" fetchpriority="high" loading="eager"
+            class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"></picture>
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black via-brand-black/40 to-transparent"></div>
           <div class="relative z-10 p-7 h-full flex flex-col justify-between text-white">
             <span class="bg-brand-black/80 text-brand-turquoise font-display font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded-md border border-brand-turquoise/40 self-start">Bikepackings</span>
@@ -119,8 +121,8 @@
         </div>
 
         <a href="#sortides" class="relative group h-96 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/80 transform hover:-translate-y-1 transition-transform">
-          <img src="img/caixa2.jpg" alt="Grup en una sortida social" decoding="async"
-            class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700">
+          <picture><source srcset="img/caixa2-640.webp 640w, img/caixa2-1024.webp 1024w" sizes="440px" type="image/webp"><img src="img/caixa2.jpg" width="1024" height="908" alt="Grup en una sortida social" decoding="async"
+            class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"></picture>
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black via-brand-black/50 to-transparent"></div>
           <div class="relative z-10 p-7 h-full flex flex-col justify-between text-white">
             <span class="bg-brand-black/80 text-brand-turquoise font-display font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded-md border border-brand-turquoise/40 self-start">100% gratuït</span>
@@ -136,8 +138,8 @@
         </a>
 
         <a href="#comunitat" class="relative group h-96 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/80 transform hover:-translate-y-1 transition-transform">
-          <img src="img/caixa3.jpg" alt="La comunitat de Gravel Catalunya" decoding="async"
-            class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700">
+          <picture><source srcset="img/caixa3-640.webp 640w, img/caixa3-1280.webp 1280w" sizes="520px" type="image/webp"><img src="img/caixa3.jpg" width="1280" height="960" alt="La comunitat de Gravel Catalunya" decoding="async"
+            class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"></picture>
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black via-brand-black/40 to-transparent"></div>
           <div class="relative z-10 p-7 h-full flex flex-col justify-between text-white">
             <span class="bg-brand-black/80 text-brand-turquoise font-display font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded-md border border-brand-turquoise/40 self-start">Comunitat</span>
