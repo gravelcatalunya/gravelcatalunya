@@ -150,6 +150,13 @@ window.createSupabaseStore = function (cfg) {
         // Sense la columna de respostes (migració pendent) no s'ofereix el botó de respondre
         ride.noReplies = !!(c.data && c.data.length && !('parent_id' in c.data[0]));
         ride.comments = ok(c).map((x) => ({ id: x.id, parentId: x.parent_id || null, userId: x.user_id, name: x.profile?.username || '', text: x.body, at: x.created_at, editedAt: x.edited_at }));
+        // Medalles de l'any de cada persona (icona 🏅 al costat del nom). Si falla o estan desactivades, no surt res.
+        ride.medalCounts = {};
+        const ids = [...new Set([...ride.participants.map((x) => x.id), ...ride.comments.map((x) => x.userId)].filter(Boolean))].slice(0, 300);
+        if (ids.length) {
+          const mc = await sb.rpc('medal_counts', { p_ids: ids });
+          if (!mc.error) (mc.data || []).forEach((x) => { ride.medalCounts[x.user_id] = x.medals; });
+        }
       }
       return ride;
     },

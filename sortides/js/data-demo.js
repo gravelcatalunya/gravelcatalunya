@@ -251,6 +251,13 @@ window.createDemoStore = function () {
       const ride = mapRide(r);
       ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p), absent: (r.absent || []).includes(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
+      ride.medalCounts = {};
+      if (loggedIn && !((S.settings || {}).medals?.enabled === false)) {
+        await Promise.all([...new Set([...r.participants, ...r.comments.map((c) => c.userId)])].map(async (id) => {
+          const u = S.users.find((x) => x.id === id); if (!u || u.blocked) return;
+          const m = await this.userMedals(u.username); ride.medalCounts[id] = m ? m.medals.filter((x) => x.earned).length : 0;
+        }));
+      }
       ride.perks = active() && r.perks ? JSON.parse(JSON.stringify(r.perks)) : null;
       return wait(ride);
     },

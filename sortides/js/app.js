@@ -6,6 +6,8 @@ const store = (CFG.SUPABASE_URL && window.supabase && window.createSupabaseStore
 const DEMO = store.mode === 'demo';
 
 const PROV = ['Barcelona', 'Tarragona', 'Lleida', 'Girona', 'Fora de Catalunya'];
+// Icona 🏅 amb el nombre de medalles de l'any al costat d'un nom (només si en té alguna)
+const medalBadge = (r, id) => { const n = r?.medalCounts?.[id]; return n ? `<span class="mbadge" title="${n} medall${n === 1 ? 'a' : 'es'} el ${new Date().getFullYear()}" aria-label="${n} medall${n === 1 ? 'a' : 'es'}">🏅${n}</span>` : ''; };
 // Medalles: l'administració les pot desactivar per a tothom (app_settings, clau «medals»)
 const medalsEnabled = async () => { try { const v = await store.getSetting('medals'); return !(v && v.enabled === false); } catch (e) { return true; } };
 // Medalles anuals (es calculen a la base de dades; aquí només hi ha els textos)
@@ -373,7 +375,7 @@ function commentsHTML(r, u) {
   r.comments.forEach((c) => { if (c.parentId && ids.has(c.parentId)) (byParent[c.parentId] ||= []).push(c); else tops.push(c); });
   const one = (c, reply) => {
     const mine = u && c.userId === u.id, mod = isAdmin() && !mine, n = (byParent[c.id] || []).length;
-    return `<div class="comment${reply ? ' reply' : ''}" data-cid="${esc(c.id)}"><div class="by"><span>${c.name ? `<a class="who-link" href="#perfil-${esc(c.name)}"><b>${esc(c.name)}</b></a>` : '<b>Compte esborrat</b>'}
+    return `<div class="comment${reply ? ' reply' : ''}" data-cid="${esc(c.id)}"><div class="by"><span>${c.name ? `<a class="who-link" href="#perfil-${esc(c.name)}"><b>${esc(c.name)}</b></a>${medalBadge(r, c.userId)}` : '<b>Compte esborrat</b>'}
       <time datetime="${esc(c.at)}" title="${esc(stampLong(c.at))}">${esc(stamp(c.at))}</time>${c.editedAt ? `<span class="edited" title="Editat ${esc(stampLong(c.editedAt))}">· editat</span>` : ''}</span>
       <span class="acts">${mine ? `<button class="linkbtn edit" data-editc="${esc(c.id)}">Edita</button>` : ''}${mine || mod ? `<button class="linkbtn" data-delc="${esc(c.id)}" data-mod="${mod}" data-n="${n}">${mod ? 'Esborra (moderació)' : 'Esborra'}</button>` : ''}</span></div>
       <p class="ctext">${esc(c.text)}</p>
@@ -595,8 +597,8 @@ async function detail(id, my) {
         <div class="card"><h2>Inscrits/es</h2>
           <div class="count"><b>${r.count}</b><span>${r.cancelled ? (r.count === 1 ? 'persona apuntada' : 'persones apuntades') : open ? (r.count === 1 ? 'persona hi va' : 'persones hi van') : (r.count === 1 ? 'persona hi va anar' : 'persones hi van anar')}</span></div>
           ${ME && r.participants.length && attendEditable(r) ? `<p class="hint att-hint">Desmarca qui no s’hi va presentar: la resta compta com a sortida feta.</p>
-            <ul class="people att-list">${r.participants.map((p) => `<li>${p.name ? `<a href="#perfil-${esc(p.name)}">${esc(p.name)}</a>` : '<span>Compte esborrat</span>'}<button type="button" class="att${p.absent ? ' off' : ''}" data-att="${esc(p.id)}" aria-pressed="${!p.absent}" title="${p.absent ? 'Marca que sí que hi va anar' : 'Marca que no s’hi va presentar'}">${p.absent ? '✗ No hi va anar' : '✓ Hi va anar'}</button></li>`).join('')}</ul>`
-          : ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
+            <ul class="people att-list">${r.participants.map((p) => `<li>${p.name ? `<a href="#perfil-${esc(p.name)}">${esc(p.name)}${medalBadge(r, p.id)}</a>` : '<span>Compte esborrat</span>'}<button type="button" class="att${p.absent ? ' off' : ''}" data-att="${esc(p.id)}" aria-pressed="${!p.absent}" title="${p.absent ? 'Marca que sí que hi va anar' : 'Marca que no s’hi va presentar'}">${p.absent ? '✗ No hi va anar' : '✓ Hi va anar'}</button></li>`).join('')}</ul>`
+          : ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}${medalBadge(r, p.id)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
           ${!ME && r.count ? '<p class="hint people-hint">Entra o registra’t per veure qui hi va.</p>' : ''}
           ${joinHtml}</div>
         ${perksHTML(r)}

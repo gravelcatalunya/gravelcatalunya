@@ -1325,3 +1325,10 @@ details.fold[open] .fold-body{margin-top:14px}
 .mdl-list li div{display:flex;flex-direction:column;gap:2px}
 .mdl-list li div span{color:var(--muted)}
 .mdl-off{display:inline-block;vertical-align:middle;margin-left:6px;font:700 .6rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;padding:5px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted)}
+
+/* Icona 🏅 amb el nombre de medalles de l'any al costat del nom */
+.mbadge{display:inline-flex;align-items:center;gap:1px;margin-left:6px;padding:1px 6px 1px 4px;border-radius:999px;
+  background:linear-gradient(160deg,#FFF3C4,#FFE08A);color:#7A5200;font:800 .68rem/1.5 var(--display);vertical-align:middle;white-space:nowrap;
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",var(--display),sans-serif}
+[data-theme="dark"] .mbadge{background:#3A2E08;color:#FFD866}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mbadge{background:#3A2E08;color:#FFD866}}
