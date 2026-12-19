@@ -200,6 +200,13 @@ function rideWhen(r, open = true) {
   const a = new Date(r.date);
   return `${rangeLong(r)} • sortida a les ${hour(a)}`;
 }
+// Portada: només el dia (o els dies), sense hora ni descripció, perquè sigui compacta
+function featWhen(r) {
+  if (r.endDate) return rangeLong(r);
+  const d = new Date(r.date), d0 = new Date(r.date); d0.setHours(0, 0, 0, 0);
+  const n = Math.round((d0.getTime() - startToday()) / 864e5), day = `${d.getDate()} ${deMonth(d.getMonth())}`;
+  return n >= 0 && n < 7 ? `${relDay(r.date)} • ${day}` : `${WDL[d.getDay()]} ${day}${d.getFullYear() !== new Date().getFullYear() ? ' de ' + d.getFullYear() : ''}`;
+}
 function chipHTML(r) {
   const a = new Date(r.date);
   if (!r.endDate) return `<b>${a.getDate()}</b><span>${MSHORT[a.getMonth()]}</span>`;
@@ -270,8 +277,7 @@ async function home(my, collab = false) {
       <div class="body">
         <span class="pill">${collab ? 'Propera col·laboració' : 'Propera sortida'}</span>
         <h2>${esc(next.title)}</h2>
-        <span class="date">${esc(rideWhen(next))}</span>
-        <p class="excerpt">${esc(plainText(next.description))}</p>
+        <span class="date">${esc(featWhen(next))}</span>
         <div class="foot"><span>${blaze(next.level)}</span>${statsLine(next).length ? `<span>${statsLine(next).join(' • ')}</span>` : ''}<span class="btn">Veure la sortida</span></div>
       </div></a>` : ''}
     <section class="cal" id="calendari">
