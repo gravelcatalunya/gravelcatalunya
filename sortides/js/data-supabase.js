@@ -185,8 +185,16 @@ window.createSupabaseStore = function (cfg) {
         elevation_gain: d.trackData ? [d.trackData, ...(d.extraTracks || [])].reduce((n, x) => n + (Number(x.up) || 0), 0) : null,
         ...(d.trackData && d.surface ? { surface: d.surface } : {}),   // ferm calculat al navegador (la base de dades en comprova el format)
       };
-      if (id) return ok(await sb.from('rides').update(row).eq('id', id).select('slug').single()).slug;
-      const r = ok(await sb.from('rides').insert(row).select('id,slug').single());
+      // Si a la base de dades encara li falta alguna migració recent (columna nova), es torna a provar
+      // sense les columnes noves que no fan falta per a aquesta sortida
+      const send = async (x) => (id ? sb.from('rides').update(x).eq('id', id).select('id,slug').single() : sb.from('rides').insert(x).select('id,slug').single());
+      let res = await send(row);
+      if (res.error?.code === 'PGRST204' && !row.track_only_here) {
+        const { track_only_here, surface, ...rest } = row;
+        res = await send(rest);
+      }
+      const r = ok(res);
+      if (id) return r.slug;
       if (d.organizerId === meId) await sb.from('signups').insert({ ride_id: r.id, user_id: meId });
       return r.slug;
     },

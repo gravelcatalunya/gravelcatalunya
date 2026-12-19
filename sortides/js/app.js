@@ -68,7 +68,7 @@ function errText(e) {
   if (code === 'signup_disabled' || /signups not allowed/i.test(m)) return 'Ara mateix no es poden crear comptes nous.';
   if (code === 'over_email_send_rate_limit' || /email rate limit/i.test(m)) return 'S’han enviat massa correus en poca estona. Torna-ho a provar d’aquí a una hora.';
   // Falta executar alguna migració a Supabase (taula o columna que encara no existeix)
-  if (code === 'PGRST205' || code === '42P01' || code === '42703') return isAdmin() ? `A la base de dades li falta una actualització: executa les migracions pendents de la carpeta supabase al SQL Editor (codi: ${code}).` : 'Aquesta secció encara no està disponible. Torna-ho a provar més tard.';
+  if (code === 'PGRST205' || code === 'PGRST204' || code === '42P01' || code === '42703') { const what = (m.match(/'([a-z_]{1,40})' column of '([a-z_]{1,40})'/) || m.match(/column ([a-z_.]{1,60}) does not exist/) || m.match(/table '(?:public\.)?([a-z_]{1,40})'/) || []).slice(1).filter(Boolean).reverse().join('.'); return isAdmin() ? `A la base de dades li falta una actualització${what ? ' (' + what + ')' : ''}: executa les migracions pendents de la carpeta supabase al SQL Editor (codi: ${code}).` : 'Aquesta secció encara no està disponible. Torna-ho a provar més tard.'; }
   if (/comment_blocked/.test(m)) return 'El comentari conté paraules que no estan permeses. Revisa’l, si us plau.';
   if (/comment_spam/.test(m)) return 'Sembla spam: com a màxim un enllaç per comentari (els comptes nous encara no en poden posar) i sense caràcters repetits.';
   if (/comment_duplicate/.test(m)) return 'Ja has enviat aquest mateix comentari fa poc.';
