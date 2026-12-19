@@ -49,7 +49,7 @@ let ME = null;
 const active = () => (ME && !ME.blocked ? ME : null);
 const isAdmin = () => active()?.role === 'admin';
 const canEdit = (r) => !!active() && (isAdmin() || r.organizerId === ME.id);
-const roleLabel = (r) => (r === 'admin' ? 'Administració' : 'Usuari registrat');
+const roleLabel = (r) => (r === 'admin' ? 'Administració' : 'Persona registrada');
 const orgName = (r) => r.organizerName || 'Compte esborrat';
 const rideKey = (r) => r.slug || r.id;
 const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;
@@ -222,7 +222,7 @@ function rideToolsHTML(r, joined, open) {
   const own = [
     btn({ emo: '✏️', label: 'Edita la sortida', href: `#edita-${key}` }),
     btn({ emo: '📄', label: 'Duplica la sortida', href: `#duplica-${key}` }),
-    r.count > (joined ? 1 : 0) ? btn({ emo: '🔔', label: 'Avisa els inscrits', id: 'msgRide' }) : '',
+    r.count > (joined ? 1 : 0) ? btn({ emo: '🔔', label: 'Avisa les persones inscrites', id: 'msgRide' }) : '',
     open ? (r.cancelled ? btn({ emo: '🔄', label: 'Reactiva la sortida', id: 'uncancel' })
       : btn({ emo: '🚫', label: 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
     // Qui l'ha creada la pot esborrar si no s'hi ha apuntat ningú més (l'administració ho té a la seva secció)
@@ -1007,7 +1007,7 @@ function statsCsv(st) {
     ['Per any'], ['Any', 'Sortides', 'Inscripcions', 'Persones diferents', 'Altes noves'],
     ...(st.years || []).map((r) => [r.year, r.rides, r.signups, r.people, r.newUsers]), [],
     ['Per província'], ['Província', 'Sortides', 'Inscripcions'], ...st.provinces.map((x) => [x.province, x.rides, x.signups]), [],
-    ['Qui organitza més'], ['Usuari', 'Sortides', 'Inscripcions'], ...st.organizers.map((x) => [x.username, x.rides, x.signups])];
+    ['Qui organitza més'], ['Nom d’usuari', 'Sortides', 'Inscripcions'], ...st.organizers.map((x) => [x.username, x.rides, x.signups])];
   csvDownload(`estadistiques-${per}.csv`, [`Estadístiques Gravel Catalunya (${per === 'tot' ? 'des del principi' : per === '12m' ? 'últims 12 mesos' : 'any ' + per})`], rows);
   store.noteExport('estadistiques');
 }
@@ -1121,7 +1121,7 @@ async function admin(my, sec = '') {
       <nav class="adm-grid" aria-label="Apartats d’administració">
         ${app('moderacio', 'Moderació', '#administracio-moderacio', { n: pending + hidden, alert: pending > 0, title: `${pending} pendents de revisió i ${hidden} amagades` })}
         ${app('sortides', 'Sortides', '#administracio-sortides', { n: social, title: `${social} sortides socials previstes` })}
-        ${app('usuaris', 'Usuaris', '#administracio-usuaris', { n: nUsers, title: `${nUsers} persones registrades${nBlocked ? `, ${nBlocked} bloquejades` : ''}` })}
+        ${app('usuaris', 'Persones', '#administracio-usuaris', { n: nUsers, title: `${nUsers} persones registrades${nBlocked ? `, ${nBlocked} bloquejades` : ''}` })}
         ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
         ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
         ${app('colaboracions', 'Col·laboracions', '#colaboracions', { n: collabs, title: `${collabs} col·laboracions previstes` })}
@@ -1247,7 +1247,7 @@ function wireAdminSearch(users) {
     box.innerHTML = (us.length || rs.length) ? `
       ${us.length ? `<p class="qr-h">Persones <span>${us.length}</span></p><ul>${us.slice(0, 5).map((u) => `<li><a href="#administracio-usuaris" data-uq="${esc(u.username)}">
         <span class="aav sm" aria-hidden="true">${esc((u.username || '?').slice(0, 1).toUpperCase())}</span>
-        <span class="qr-t"><b>${hl(u.username, q)}</b><small>${hl(u.name || '', q)} · ${hl(u.email || '', q)}</small></span>${u.blocked ? '<span class="st blocked">Bloquejat</span>' : ''}</a></li>`).join('')}</ul>
+        <span class="qr-t"><b>${hl(u.username, q)}</b><small>${hl(u.name || '', q)} · ${hl(u.email || '', q)}</small></span>${u.blocked ? '<span class="st blocked">Compte bloquejat</span>' : ''}</a></li>`).join('')}</ul>
         ${us.length > 5 ? `<a class="qr-more" href="#administracio-usuaris" data-uq="${esc(raw)}">Veure les ${us.length} persones</a>` : ''}` : ''}
       ${rs.length ? `<p class="qr-h">Sortides <span>${rs.length}</span></p><ul>${rs.slice(0, 6).map((r) => `<li><a href="#sortida-${esc(rideKey(r))}">
         <span class="dchip sm${r.endDate ? ' multi' : ''}" aria-hidden="true">${chipHTML(r)}</span>
@@ -1300,9 +1300,9 @@ async function admUsers(my, box) {
   const users = await store.adminUsers();
   if (my !== seq) return;
   const nb = users.filter((x) => x.blocked).length;
-  box.innerHTML = `${admHead('Usuaris', `${fmtNum(users.length)} persones registrades · ${nb === 1 ? '1 bloquejada' : `${nb} bloquejades`} · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
+  box.innerHTML = `${admHead('Persones', `${fmtNum(users.length)} persones registrades · ${nb === 1 ? '1 bloquejada' : `${nb} bloquejades`} · ${users.filter((x) => x.role === 'admin').length} amb rol d’administració`)}
     <div class="adm-tools">
-      <input class="search" id="uq" type="search" placeholder="Cerca per usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca usuaris">
+      <input class="search" id="uq" type="search" placeholder="Cerca per nom d’usuari, nom o correu" value="${esc(adminQuery)}" aria-label="Cerca persones">
       <button type="button" class="btn ghost small" id="uCsv">${admIcon('inscripcions')}Descarrega CSV</button>
     </div>
     <div class="chips adm-chips" role="group" aria-label="Filtra les persones">${USER_FILTERS.map(([k, l, f]) => `<button type="button" class="chip" data-uf="${k}" aria-pressed="${usersFilter === k}">${l} <span>${users.filter(f).length}</span></button>`).join('')}</div>
@@ -1320,10 +1320,10 @@ async function admUsers(my, box) {
         <div class="ainfo"><a href="#perfil-${esc(x.username)}" class="aname">${esc(x.username)}</a>${x.id === ME.id ? ' <span class="muted">(tu)</span>' : ''}
           <span>${esc(x.name)}</span><span class="amail">${esc(x.email)}</span>
           <span class="adates">Alta ${esc(dateShort(x.since))}${x.lastSignIn ? ` · última entrada ${esc(relTime(x.lastSignIn))}` : ''}</span></div>
-        <div class="ameta">${x.blocked ? '<span class="st blocked">Bloquejat</span>' : x.role === 'admin' ? '<span class="st">Administració</span>' : '<span class="st">Actiu</span>'}
+        <div class="ameta">${x.blocked ? '<span class="st blocked">Compte bloquejat</span>' : x.role === 'admin' ? '<span class="st">Administració</span>' : '<span class="st">Compte actiu</span>'}
           <span class="muted">${x.signups} inscripci${x.signups === 1 ? 'ó' : 'ons'}</span><span class="muted">${x.rides} organitzad${x.rides === 1 ? 'a' : 'es'}</span></div>
         <div class="aacts">
-          <label class="arole"><span class="sr">Rol de ${esc(x.username)}</span><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''}><option value="user" ${x.role === 'user' ? 'selected' : ''}>Usuari registrat</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></label>
+          <label class="arole"><span class="sr">Rol de ${esc(x.username)}</span><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''}><option value="user" ${x.role === 'user' ? 'selected' : ''}>Persona registrada</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></label>
           ${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button><button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}
         </div></li>`).join('') || '<li class="muted adm-empty">Cap persona coincideix amb la cerca o el filtre.</li>';
   };
@@ -1336,8 +1336,8 @@ async function admUsers(my, box) {
   $('#uCsv').addEventListener('click', async () => {
     const list = shown(); if (!list.length) { toast('No hi ha cap persona a la llista.'); return; }
     if (!await confirmDlg(`Descarregaràs ${list.length} persones amb el nom i el correu. Són dades personals: guarda el fitxer en un lloc segur i esborra’l quan ja no el necessitis.`, 'Descarrega')) return;
-    csvDownload(`usuaris-${new Date().toISOString().slice(0, 10)}.csv`, ['Usuari', 'Nom i cognoms', 'Correu', 'Rol', 'Estat', 'Alta', 'Última entrada', 'Inscripcions', 'Sortides organitzades'],
-      list.map((x) => [x.username, x.name, x.email, x.role === 'admin' ? 'Administració' : 'Usuari registrat', x.blocked ? 'Bloquejat' : 'Actiu', dateShort(x.since), x.lastSignIn ? dateShort(x.lastSignIn) : '', x.signups, x.rides]));
+    csvDownload(`usuaris-${new Date().toISOString().slice(0, 10)}.csv`, ['Nom d’usuari', 'Nom i cognoms', 'Correu', 'Rol', 'Estat', 'Alta', 'Última entrada', 'Inscripcions', 'Sortides organitzades'],
+      list.map((x) => [x.username, x.name, x.email, x.role === 'admin' ? 'Administració' : 'Persona registrada', x.blocked ? 'Compte bloquejat' : 'Compte actiu', dateShort(x.since), x.lastSignIn ? dateShort(x.lastSignIn) : '', x.signups, x.rides]));
     store.noteExport('usuaris');
   });
   const list = $('#uList');
@@ -1419,7 +1419,7 @@ async function admRides(my, box) {
       await busy(c, async () => {
         try {
           const list = await store.adminRideSignups(r.id);
-          csvDownload(`inscrits-${rideKey(r)}.csv`, ['Usuari', 'Nom i cognoms', 'Correu', 'Data d’inscripció'], list.map((x) => [x.username, x.name, x.email, `${dateShort(x.at)} ${timeShort(x.at)}`]));
+          csvDownload(`inscripcions-${rideKey(r)}.csv`, ['Nom d’usuari', 'Nom i cognoms', 'Correu', 'Data d’inscripció'], list.map((x) => [x.username, x.name, x.email, `${dateShort(x.at)} ${timeShort(x.at)}`]));
           toast('Llista descarregada. Conté dades personals: guarda-la en un lloc segur.');
         } catch (err) { toast(errText(err)); }
       });
@@ -1483,7 +1483,7 @@ function logText(e) {
     case 'edit': return `ha editat ${ride()}${Array.isArray(d.fields) && d.fields.length ? ` <span class="lg-f">(${esc([...new Set(d.fields.map((f) => LOG_FIELDS[f] || f))].join(', '))})</span>` : ''}`;
     case 'delete': return `ha esborrat la sortida ${ride()}${d.organizer ? ` de ${esc(d.organizer)}` : ''}`;
     case 'perks': return `ha ${d.op === 'off' ? 'desactivat' : d.op === 'on' ? 'activat' : 'editat'} els avantatges de ${ride()}`;
-    case 'role': return `ha canviat el rol de ${user()} a <b>${d.to === 'admin' ? 'Administració' : 'Usuari registrat'}</b>`;
+    case 'role': return `ha canviat el rol de ${user()} a <b>${d.to === 'admin' ? 'Administració' : 'Persona registrada'}</b>`;
     case 'block': return `ha bloquejat ${user()}`;
     case 'unblock': return `ha desbloquejat ${user()}`;
     case 'user_delete': return `ha esborrat el compte de ${user()}`;
@@ -1491,7 +1491,7 @@ function logText(e) {
     case 'word_add': return `ha afegit <b>${esc(e.label)}</b> al filtre de comentaris`;
     case 'word_remove': return `ha tret <b>${esc(e.label)}</b> del filtre de comentaris`;
     case 'message': return `ha enviat un missatge a ${fmtNum(d.recipients || 0)} persones de ${ride()}${d.subject ? ` ${extra(d.subject)}` : ''}`;
-    case 'export': return e.kind === 'ride' ? `ha descarregat la llista d’inscrits de ${ride()}` : (e.label === 'usuaris' ? 'ha descarregat la llista d’usuaris' : 'ha descarregat les estadístiques');
+    case 'export': return e.kind === 'ride' ? `ha descarregat la llista de persones inscrites de ${ride()}` : (e.label === 'usuaris' ? 'ha descarregat la llista de persones registrades' : 'ha descarregat les estadístiques');
     default: return esc(e.action);
   }
 }
@@ -1769,9 +1769,9 @@ function legalHTML() {
     ${sec(4, 'Base legal', `<p>Tractem les dades perquè ens demanes crear un compte i fer servir l’app (execució del servei que sol·licites, article 6.1.b del RGPD) i amb el consentiment que dones en registrar-te (article 6.1.a). Les dades tècniques de seguretat es tracten per l’interès legítim de protegir l’app i els comptes contra els abusos (article 6.1.f).</p>`)}
     ${sec(5, 'Què veuen les altres persones', `<ul>
       <li><strong>Qualsevol visitant</strong> veu el nom d’usuari de qui organitza cada sortida i quantes persones s’hi han apuntat.</li>
-      <li><strong>Les persones registrades</strong> veuen, a més, el nom d’usuari de qui s’apunta a cada sortida, els comentaris amb el seu autor i el perfil de cada persona: les sortides fetes i previstes, els quilòmetres i el desnivell acumulats i les sortides organitzades.</li>
+      <li><strong>Les persones registrades</strong> veuen, a més, el nom d’usuari de qui s’apunta a cada sortida, els comentaris amb el nom de qui els escriu i el perfil de cada persona: les sortides fetes i previstes, els quilòmetres i el desnivell acumulats i les sortides organitzades.</li>
       <li><strong>Quan comparteixes una sortida</strong>, l’enllaç mostra el títol, la data, el punt de sortida i la imatge, però cap dada de les persones inscrites.</li>
-      <li><strong>El teu nom i cognoms i el teu correu</strong> no es mostren mai públicament. Només els veu l’administració de la comunitat, per gestionar els comptes i, quan cal, per preparar la llista d’inscrits d’una sortida (per exemple, per a l’assegurança). Cada descàrrega d’aquesta llista queda registrada.</li>
+      <li><strong>El teu nom i cognoms i el teu correu</strong> no es mostren mai públicament. Només els veu l’administració de la comunitat, per gestionar els comptes i, quan cal, per preparar la llista de persones inscrites d’una sortida (per exemple, per a l’assegurança). Cada descàrrega d’aquesta llista queda registrada.</li>
     </ul>`)}
     ${sec(6, 'Durant quant de temps les guardem', `<p>Guardem les dades mentre el teu compte existeixi. Quan l’esborres, se suprimeixen de manera definitiva el compte, el nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen al calendari sense el teu nom. Les còpies de seguretat del proveïdor de la base de dades s’eliminen automàticament al cap d’un temps limitat.</p>`)}
     ${sec(7, 'Qui ens ajuda a prestar el servei', `<p>No cedim les dades a ningú. Per fer funcionar l’app fem servir aquests proveïdors, que només hi accedeixen per prestar-nos el servei:</p>
@@ -1873,7 +1873,7 @@ async function account(my) {
 }
 function openDeleteUser(id, username) {
   dlg.onclose = null;
-  dlg.innerHTML = `<div class="dlg"><h2>Esborra l’usuari</h2>
+  dlg.innerHTML = `<div class="dlg"><h2>Esborra el compte</h2>
     <p>S’esborraran de manera definitiva el compte de <b>${esc(username)}</b>, les seves inscripcions i els seus comentaris. Les sortides que organitzava es mantindran com a «Compte esborrat» perquè les puguis reassignar. Si només vols impedir que participi, és millor bloquejar-lo.</p>
     <form id="duF" novalidate>${field('duU', 'Escriu el nom d’usuari per confirmar-ho', 'text', 'autocomplete="off" autocapitalize="none" spellcheck="false"')}
     <p class="err" id="lErr" hidden></p>
