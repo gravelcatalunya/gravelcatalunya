@@ -483,5 +483,93 @@ window.GCTrack = (() => {
     return leafletP;
   }
 
-  return { parseGpx, fromPoints, toGpx, summary, miniSvg, noGpxMini, thumbPath, render, renderMulti, colorOf, fmtKm };
+  /* ---------- Ferm (asfalt / pista / corriol) amb OpenStreetMap ----------
+     Es demanen a Overpass els camins a menys de 20 m del recorregut i, cada 20 m, es mira sobre quin camí passa.
+     Mateixa classificació que la funció «avisos» del servidor. © col·laboradors d'OpenStreetMap (ODbL). */
+  const PAVED = new Set(['asphalt', 'paved', 'concrete', 'concrete:plates', 'concrete:lanes', 'paving_stones', 'sett', 'cobblestone', 'unhewn_cobblestone', 'metal', 'wood', 'chipseal', 'bricks']);
+  const FIRM = new Set(['compacted', 'fine_gravel', 'gravel', 'pebblestone']);
+  const UNPAVED = new Set([...FIRM, 'unpaved', 'dirt', 'earth', 'ground', 'grass_paver', 'grass', 'mud', 'rock', 'sand', 'woodchips', 'stepping_stones']);
+  const ROADS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'service', 'living_street', 'pedestrian', 'cycleway',
+    'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link', 'busway']);
+  const NARROW = new Set(['path', 'footway', 'bridleway', 'steps']);
+  function classifyWay(t = {}) {
+    const hw = t.highway || '', sf = String(t.surface || '').split(';')[0].trim();
+    if (PAVED.has(sf)) return 'asfalt';
+    if (NARROW.has(hw)) return FIRM.has(sf) && !t.sac_scale && !t['mtb:scale'] ? 'pista' : 'corriol';
+    if (UNPAVED.has(sf)) return 'pista';
+    if (hw === 'track') return t.tracktype === 'grade1' ? 'asfalt' : 'pista';
+    if (ROADS.has(hw)) return 'asfalt';
+    return 'nd';
+  }
+  const OVERPASS = 'https://overpass-api.de/api/interpreter';
+  async function overpassWays(pts) {
+    const keep = [];
+    for (const p of pts) { const l = keep[keep.length - 1]; if (!l || hav(l, p) * 1000 >= 50) keep.push(p); }
+    if (keep[keep.length - 1] !== pts[pts.length - 1]) keep.push(pts[pts.length - 1]);
+    const parts = [];
+    for (let i = 0; i < keep.length - 1; i += 250) {
+      const c = keep.slice(i, i + 251).map((p) => `${(+p[0]).toFixed(5)},${(+p[1]).toFixed(5)}`).join(',');
+      parts.push(`way[highway][highway!~"^(proposed|construction|abandoned|razed|platform|bus_stop|elevator|corridor|rest_area|services|raceway)$"](around:20,${c});`);
+    }
+    const q = `[out:json][timeout:40];(${parts.join('')});out tags geom;`;
+    let last = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 35000);
+      try {
+        const r = await fetch(OVERPASS, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ctl.signal });
+        if (r.ok) { const j = await r.json(); return Array.isArray(j.elements) ? j.elements : []; }
+        last = 'Overpass ' + r.status;
+        if (r.status !== 429 && r.status !== 504) break;
+      } catch (e) { last = e.name === 'AbortError' ? 'temps esgotat' : String(e.message || e); } finally { clearTimeout(t); }
+      await new Promise((res) => setTimeout(res, 2500));
+    }
+    throw new Error('No s’ha pogut consultar OpenStreetMap (' + last + ')');
+  }
+  function measureSurface(pts, ways, step = 20, maxDist = 20) {
+    const res = { asfalt: 0, pista: 0, corriol: 0, nd: 0 };
+    if (!pts || pts.length < 2) return res;
+    const kx = Math.cos(pts[0][0] * Math.PI / 180) * 111320, ky = 110540, P = (lat, lon) => [lon * kx, lat * ky];
+    const CELL = 50, grid = new Map(), segs = [];
+    for (const w of ways) {
+      const g = w.geometry || []; if (g.length < 2) continue;
+      const c = classifyWay(w.tags);
+      for (let i = 0; i < g.length - 1; i++) {
+        const a = P(g[i].lat, g[i].lon), b = P(g[i + 1].lat, g[i + 1].lon), id = segs.push({ a, b, c }) - 1;
+        const x0 = Math.floor((Math.min(a[0], b[0]) - maxDist) / CELL), x1 = Math.floor((Math.max(a[0], b[0]) + maxDist) / CELL);
+        const y0 = Math.floor((Math.min(a[1], b[1]) - maxDist) / CELL), y1 = Math.floor((Math.max(a[1], b[1]) + maxDist) / CELL);
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4000) continue;
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) { const k = x + ':' + y; const l = grid.get(k); if (l) l.push(id); else grid.set(k, [id]); }
+      }
+    }
+    const nearest = (p) => {
+      const l = grid.get(Math.floor(p[0] / CELL) + ':' + Math.floor(p[1] / CELL)); if (!l) return 'nd';
+      let best = maxDist, cat = 'nd';
+      for (const id of l) {
+        const { a, b, c } = segs[id], dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L)) : 0;
+        const d = Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+        if (d <= best) { best = d; cat = c; }
+      }
+      return cat;
+    };
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = P(pts[i][0], pts[i][1]), b = P(pts[i + 1][0], pts[i + 1][1]), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!len) continue;
+      const n = Math.max(1, Math.round(len / step));
+      for (let j = 0; j < n; j++) { const t = (j + 0.5) / n; res[nearest([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])] += len / n; }
+    }
+    for (const k of Object.keys(res)) res[k] = Math.round(res[k]);
+    return res;
+  }
+  // Ferm d'un track (punts [lat, lon, ele])
+  async function surfaceOf(pts) { return measureSurface(pts, await overpassWays(pts)); }
+  // Ferm de tots els tracks d'una sortida, en el format que es desa a la base de dades
+  async function surfaceAll(list) {
+    const tracks = [];
+    for (const pts of list) tracks.push(await surfaceOf(pts));
+    const total = { asfalt: 0, pista: 0, corriol: 0, nd: 0 };
+    tracks.forEach((t) => Object.keys(total).forEach((k) => { total[k] += t[k]; }));
+    return { v: 1, at: new Date().toISOString(), tracks, total };
+  }
+  return { parseGpx, fromPoints, toGpx, summary, miniSvg, noGpxMini, thumbPath, render, renderMulti, colorOf, fmtKm, classifyWay, measureSurface, surfaceOf, surfaceAll };
 })();

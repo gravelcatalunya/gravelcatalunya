@@ -452,7 +452,7 @@ async function detail(id, my) {
   $('#gpxRide')?.addEventListener('click', () => downloadGpx(r));
   $('#cancelRide')?.addEventListener('click', () => openCancel(r));
   $('#msgRide')?.addEventListener('click', () => openMessage(r, joined));
-  if (r.trackData && !r.surface && r.surfaceState === 'pending' && canEdit(r)) pollSurface(r, my);
+  if (r.trackData && !r.surface && canEdit(r) && !DEMO && (r.reviewStatus === 'published' || isAdmin())) liveSurface(r, my);
   $('#uncancel')?.addEventListener('click', async (e) => {
     if (!await confirmDlg('La sortida tornarà a estar activa i la gent s’hi podrà tornar a apuntar.', 'Reactiva la sortida')) return;
     try { await store.setCancelled(r.id, false, ''); toast('Sortida reactivada.'); route(true); } catch (err) { toast(errText(err)); }
@@ -520,10 +520,9 @@ function surfaceHTML(r) {
   const s = r.surface;
   if (!s) {
     if (!canEdit(r)) return '';
-    if (r.surfaceState === 'error') return '<p class="hint surf-later">No s’ha pogut calcular el ferm d’aquest recorregut amb OpenStreetMap. Si canvies el track, es tornarà a provar.</p>';
-    if (r.surfaceState !== 'pending') return '';
-    if ((r.reviewStatus && r.reviewStatus !== 'published') || r.hidden) return '<p class="hint surf-later">El ferm del recorregut (asfalt, pista i corriol) es calcularà quan la sortida estigui publicada.</p>';
-    return '<p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span>Calculant el ferm del recorregut (asfalt, pista i corriol)… Sol trigar menys d’un minut i apareixerà aquí sol.</p>';
+    if (!r.trackData) return '';
+    if (r.reviewStatus && r.reviewStatus !== 'published' && !isAdmin()) return '<p class="hint surf-later">El ferm del recorregut (asfalt, pista i corriol) es calcularà quan la sortida estigui publicada.</p>';
+    return '<p class="hint surf-wait" role="status"><span class="surf-spin" aria-hidden="true"></span>Calculant el ferm del recorregut (asfalt, pista i corriol) amb OpenStreetMap…</p>';
   }
   const p = surfPct(s.total); if (!p) return '';
   const km = (m) => fmtNum(m / 1000, m < 10000 ? 1 : 0);
@@ -537,19 +536,18 @@ function surfaceHTML(r) {
     <p class="surf-note">${esc(surfSummary(p))} Calculat amb dades d’<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>: el terreny real pot haver canviat.</p>
   </section>`;
 }
-// Mentre es calcula el ferm, la fitxa es torna a consultar cada 8 segons (fins a 4 minuts) i el mostra quan és a punt
-function pollSurface(r, my) {
-  let n = 0;
-  const giveUp = () => { const w = $('.surf-wait'); if (w) w.outerHTML = '<p class="hint surf-later">El ferm encara no està calculat. Es continua provant automàticament (cada 10 minuts): torna a mirar la fitxa més tard.</p>'; };
-  const tick = async () => {
-    if (my !== seq || !$('.surf-wait')) return;
-    if (n++ >= 20) { giveUp(); return; } // uns 3 minuts
-    const x = await store.getRide(r.id, !!ME).catch(() => null);
+// Sortida sense ferm (per exemple, d'abans d'aquesta funció): quan l'obre qui l'organitza o l'administració,
+// es calcula al moment al navegador i es desa perquè tothom el vegi
+async function liveSurface(r, my) {
+  const box = $('.surf-wait'); if (!box) return;
+  try {
+    const s = await GCTrack.surfaceAll(allTracks(r).map((t) => t.pts));
     if (my !== seq) return;
-    if (x?.surface || (x && x.surfaceState !== 'pending')) { const w = $('.surf-wait'); if (w) w.outerHTML = surfaceHTML(x); return; }
-    setTimeout(tick, 8000);
-  };
-  setTimeout(tick, 8000);
+    const w = $('.surf-wait'); if (w) w.outerHTML = surfaceHTML({ ...r, surface: s });
+    store.saveSurface(r.id, s).catch(() => {});
+  } catch (e) {
+    const w = $('.surf-wait'); if (w && my === seq) w.outerHTML = '<p class="hint surf-later">Ara mateix no s’ha pogut consultar OpenStreetMap per calcular el ferm. Es tornarà a provar automàticament; també pots recarregar la fitxa d’aquí a una estona.</p>';
+  }
 }
 function allTracks(r) {
   if (!r.trackData) return [];
@@ -672,6 +670,25 @@ async function form(id, my) {
   // Tracks addicionals (etapes, variants…): fins a 15 en total
   const MAX_TRACKS = 15;
   let extras = (v.extraTracks || []).map((x) => ({ title: x.title || '', data: x, gpxPath: x.gpxPath || null, orig: true }));
+  // Ferm de cada track: es comença a calcular quan es tria el GPX (com l'altimetria) i es desa amb la sortida
+  const surfJobs = new Map();
+  const surfStart = (t) => {
+    if (!t || DEMO || surfJobs.has(t)) return;
+    const job = GCTrack.surfaceOf(t.pts).then((x) => { job.res = x; return x; }, () => { job.failed = true; return null; });
+    surfJobs.set(t, job);
+    job.then(() => $$(`[data-surf="${surfKey(t)}"]`).forEach((el) => { el.innerHTML = surfLine(job); }));
+  };
+  const surfKey = (t) => `${t.pts.length}-${(+t.pts[0][0]).toFixed(5)}-${(+t.pts[0][1]).toFixed(5)}`;
+  const surfLine = (job) => {
+    if (!job) return '';
+    if (job.failed) return 'No s’ha pogut calcular el ferm ara: es calcularà automàticament després de desar.';
+    if (!job.res) return '<span class="surf-spin" aria-hidden="true"></span>Calculant el ferm…';
+    const p = surfPct(job.res); if (!p) return '';
+    return `<span class="surf-mini">${surfBar(job.res, p, ' sm')}</span>${SURF.filter(([k]) => p[k]).map(([k, l]) => `${l} ${p[k]} %`).join(' · ')}`;
+  };
+  const surfInfo = (t) => (t && !DEMO ? `<span class="hint surf-line" data-surf="${surfKey(t)}" aria-live="polite">${surfLine(surfJobs.get(t))}</span>` : '');
+  // Sortides que encara no tenen el ferm: es calcula en obrir el formulari
+  if (r && v.trackData && !v.surface) [v.trackData, ...extras.map((x) => x.data)].forEach(surfStart);
   const multiOn = extras.length > 0 || !!v.trackTitle;
   const dateVal = v.date ? toLocalInput(new Date(v.date)) : '';
   $('#app').innerHTML = `<div class="wrap">
@@ -748,7 +765,7 @@ async function form(id, my) {
   $('#fSoon').addEventListener('change', (e) => { const t = $('#fTrack'); t.disabled = e.target.checked; if (e.target.checked) setErr('track', ''); else t.focus(); });
   const drawGpx = () => {
     $('#gpxBox').innerHTML = trackData
-      ? `${GCTrack.miniSvg(trackData)}<div class="info"><b>${esc(GCTrack.summary(trackData))}</b><span class="hint">Track desat de forma simplificada (${trackData.pts.length} punts).</span><br><button type="button" class="textlink" id="gpxDel">Treu el track</button> <label class="textlink" for="fGpx">Canvia’l</label><input type="file" id="fGpx" class="sr"></div>`
+      ? `${GCTrack.miniSvg(trackData)}<div class="info"><b>${esc(GCTrack.summary(trackData))}</b><span class="hint">Track desat de forma simplificada (${trackData.pts.length} punts).</span>${surfInfo(trackData)}<br><button type="button" class="textlink" id="gpxDel">Treu el track</button> <label class="textlink" for="fGpx">Canvia’l</label><input type="file" id="fGpx" class="sr"></div>`
       : `<div class="pick"><input type="file" id="fGpx" class="sr"><label for="fGpx" class="btn ghost small">Tria el fitxer GPX</label><div class="hint">Exporta’l des de Komoot, Wikiloc, Strava o el teu GPS. Es llegeix al navegador: no es puja el fitxer sencer.</div></div>`;
     $('#gpxDel')?.addEventListener('click', () => { trackData = null; drawGpx(); });
     $('#fGpx').addEventListener('change', async (e) => {
@@ -756,7 +773,7 @@ async function form(id, my) {
       try {
         if (f.size > 15 * 1024 * 1024) throw new Error('El fitxer GPX és massa gran (màxim 15 MB).');
         if (!/\.gpx$/i.test(f.name) && !/gpx|xml/i.test(f.type)) throw new Error('Tria un fitxer GPX (acabat en .gpx).');
-        trackData = GCTrack.parseGpx(await f.text()); setErr('gpx', ''); drawGpx();
+        trackData = GCTrack.parseGpx(await f.text()); setErr('gpx', ''); surfStart(trackData); drawGpx();
       } catch (err) { setErr('gpx', err.message && /GPX|track|fitxer/i.test(err.message) ? err.message : 'No s’ha pogut llegir el GPX.'); }
     });
   };
@@ -775,14 +792,14 @@ async function form(id, my) {
         <div class="xhead"><span class="trk-num" style="background:${GCTrack.colorOf(i + 1)}">${n}</span><input type="text" data-xt="${i}" maxlength="60" value="${esc(x.title)}" placeholder="Títol del track ${n} (p. ex. Etapa ${n})" aria-label="Títol del track ${n}">
           <button type="button" class="linkbtn" data-xdel="${i}">Treu</button></div>
         <div class="drop">${x.data
-          ? `${GCTrack.miniSvg(x.data)}<div class="info"><b>${esc(GCTrack.summary(x.data))}</b><br><label class="textlink" for="xf${i}">Canvia el GPX</label><input type="file" id="xf${i}" data-xf="${i}" class="sr"></div>`
+          ? `${GCTrack.miniSvg(x.data)}<div class="info"><b>${esc(GCTrack.summary(x.data))}</b>${surfInfo(x.data)}<br><label class="textlink" for="xf${i}">Canvia el GPX</label><input type="file" id="xf${i}" data-xf="${i}" class="sr"></div>`
           : `<div class="pick"><input type="file" id="xf${i}" data-xf="${i}" class="sr"><label for="xf${i}" class="btn ghost small">Tria el fitxer GPX</label></div>`}</div></div>`;
     }).join('');
     $('#xAdd').hidden = extras.length >= MAX_TRACKS - 1;
     $$('#xRows [data-xdel]').forEach((b) => b.addEventListener('click', () => { readX(); extras.splice(Number(b.dataset.xdel), 1); drawX(); }));
     $$('#xRows [data-xf]').forEach((inp) => inp.addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return; readX();
-      try { const x = extras[Number(inp.dataset.xf)]; x.data = await readGpx(f); x.gpxPath = null; x.orig = false; setErr('gpx', ''); drawX(); }
+      try { const x = extras[Number(inp.dataset.xf)]; x.data = await readGpx(f); x.gpxPath = null; x.orig = false; setErr('gpx', ''); surfStart(x.data); drawX(); }
       catch (err) { setErr('gpx', err.message && /GPX|track|fitxer/i.test(err.message) ? err.message : 'No s’ha pogut llegir el GPX.'); }
     }));
   };
@@ -850,6 +867,19 @@ async function form(id, my) {
     busy($('#fSave'), async () => {
       let uploaded = null, gpxUp = null; const xUp = [];
       try {
+        // Ferm: si els tracks són nous o canviats, s'espera el càlcul (normalment ja està fet) i es desa amb la sortida
+        const list = trackData ? [trackData, ...(more ? extras.filter((x) => x.data).map((x) => x.data) : [])] : [];
+        const sameTracks = r && list.length === 1 + (v.extraTracks || []).length && list[0] === v.trackData && list.slice(1).every((t, i) => t === v.extraTracks[i]);
+        if (list.length && !DEMO && !(sameTracks && v.surface)) {
+          list.forEach(surfStart);
+          await Promise.race([Promise.all(list.map((t) => surfJobs.get(t))), new Promise((res) => setTimeout(res, 20000))]);
+          const res = list.map((t) => surfJobs.get(t)?.res);
+          if (res.every(Boolean)) {
+            const total = { asfalt: 0, pista: 0, corriol: 0, nd: 0 };
+            res.forEach((x) => Object.keys(total).forEach((k) => { total[k] += x[k]; }));
+            d.surface = { v: 1, at: new Date().toISOString(), tracks: res, total };
+          }
+        }
         d.imagePath = v.imagePath;
         if (newBlob) { uploaded = await store.uploadImage(newBlob); d.imagePath = uploaded; }
         d.gpxPath = trackData && trackData === v.trackData ? v.gpxPath || null : null;
@@ -1450,7 +1480,7 @@ function statusChecks(s) {
   if (s.surface) {
     const f = s.surface;
     out.push({ k: 'surf', t: 'Ferm dels recorreguts', st: f.error ? 'warn' : f.pending > 12 ? 'warn' : 'ok', big: f.pending ? `${fmtNum(f.pending)} <small>per calcular</small>` : 'Al dia',
-      sub: `${fmtNum(f.done)} sortides calculades amb OpenStreetMap${f.error ? ` · ${f.error} no s’han pogut calcular (es tornarà a provar si se’n canvia el track)` : ''}` });
+      sub: `${fmtNum(f.done)} sortides calculades amb OpenStreetMap${f.error ? ` · ${f.error} no s’han pogut calcular` : ''}` });
   }
   const dbPct = Math.round(((s.db_bytes || 0) / 500e6) * 100);
   out.push({ k: 'db', t: 'Base de dades', st: dbPct >= 90 ? 'bad' : dbPct >= 75 ? 'warn' : 'ok', big: `${fmtBytes(s.db_bytes || 0)} <small>de 500 MB</small>`, bar: Math.min(100, dbPct), sub: 'Límit del pla gratuït de Supabase' });
@@ -1471,10 +1501,28 @@ async function admStatus(my, box) {
     <div class="sys-grid">${checks.map((c) => `<div class="sys sys-${c.st}">
       <p class="sys-t">${esc(c.t)}<span class="sys-st"><span aria-hidden="true">${c.st === 'ok' ? '✓' : c.st === 'warn' ? '!' : '✕'}</span>${ST_LABEL[c.st]}</span></p>
       <p class="sys-big">${c.big}</p>${c.bar != null ? `<span class="sys-bar" role="img" aria-label="${c.bar}% utilitzat"><span style="width:${c.bar}%"></span></span>` : ''}
-      <p class="sys-sub">${esc(c.sub)}</p></div>`).join('')}</div>
+      <p class="sys-sub">${esc(c.sub)}</p>${c.k === 'surf' && s.surface?.pending ? '<button type="button" class="btn ghost small" id="surfNow">Calcula-les ara</button>' : ''}</div>`).join('')}</div>
     ${(s.errors || []).length ? `<h3 class="lg-day">Últims errors d’enviament</h3><ul class="sys-errs">${s.errors.map((x) => `<li><time>${esc(dateShort(x.at))} ${esc(timeShort(x.at))}</time><span>${esc(x.kind)} · intent ${x.attempts}</span><code>${esc(x.error)}</code></li>`).join('')}</ul>
       <p class="muted adm-foot">Si l’error parla d’autenticació o d’IP, revisa la clau de l’API de Brevo als secrets de la funció «avisos» i que el bloqueig per IP estigui desactivat.</p>` : ''}`;
   $('#stRefresh').addEventListener('click', () => openAdmSection('estat', seq, false));
+  // Ferm de les sortides que encara no el tenen (les d'abans d'aquesta funció): es calcula aquí mateix, una rere l'altra
+  $('#surfNow')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    let ids = [];
+    try { ids = await store.surfacePending(); } catch (err) { toast(errText(err)); b.disabled = false; return; }
+    let ok = 0, fail = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (!b.isConnected) return;
+      b.textContent = `Calculant ${i + 1} de ${ids.length}…`;
+      try {
+        const r = await store.getRide(ids[i], true);
+        if (r?.trackData) { await store.saveSurface(r.id, await GCTrack.surfaceAll(allTracks(r).map((t) => t.pts))); ok++; }
+      } catch (err) { fail++; }
+      await new Promise((res) => setTimeout(res, 1200)); // per no saturar el servei d'OpenStreetMap
+    }
+    toast(`Ferm calculat de ${ok} sortid${ok === 1 ? 'a' : 'es'}${fail ? ` (${fail} no s’han pogut calcular ara)` : ''}.`);
+    if (b.isConnected) openAdmSection('estat', seq, false);
+  });
 }
 
 const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, estat: admStatus };
@@ -1605,7 +1653,7 @@ function statsHTML(st) {
 }
 
 /* ---------------- Privacitat ---------------- */
-const PRIVACY_UPDATED = '18 de desembre de 2026';
+const PRIVACY_UPDATED = '19 de desembre de 2026';
 function legalHTML() {
   const mail = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(CFG.CONTACT_EMAIL || '') ? CFG.CONTACT_EMAIL : '';
   const contact = mail ? `escrivint a <a href="mailto:${esc(mail)}">${esc(mail)}</a>` : 'a través del formulari de contacte de <a href="https://www.gravelcatalunya.com/" target="_blank" rel="noopener">www.gravelcatalunya.com</a>';
@@ -1644,7 +1692,7 @@ function legalHTML() {
       <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
       <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
-      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP.</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. En penjar un track, el teu navegador envia el recorregut a OpenStreetMap (overpass-api.de) per calcular-ne el ferm.</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
     <ul>

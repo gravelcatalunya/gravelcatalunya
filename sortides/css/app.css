@@ -1032,3 +1032,6 @@ nav.main a{white-space:nowrap}
 @keyframes surfin{from{opacity:0;transform:translateY(4px)}}
 @media (prefers-reduced-motion:reduce){.surf{animation:none}}
 .surf-later{margin-top:16px}
+.surf-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:4px}
+.surf-mini{display:inline-block;width:90px}
+.surf-mini .surf-bar{height:6px}

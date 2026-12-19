@@ -232,8 +232,8 @@ window.createDemoStore = function () {
     async getRide(key, loggedIn) {
       const r = S.rides.find((x) => x.slug === key || x.id === key) || S.rides.find((x) => (x.aliases || []).includes(key));
       if (!r || !canSee(r)) return wait(null);
-      // A la demo el ferm és d'exemple (a l'app real el calcula Supabase amb OpenStreetMap uns minuts després de desar el track)
-      if (r.trackData && !r.surface && Date.now() - (r.surfaceAsk || 0) > 6000) { r.surface = demoSurface(r); try { save(); } catch (e) { /* si el navegador va ple, es queda només en memòria */ } }
+      // A la demo el ferm és d'exemple (a l'app real es calcula amb OpenStreetMap en triar el GPX)
+      if (r.trackData && !r.surface) { r.surface = demoSurface(r); try { save(); } catch (e) { /* si el navegador va ple, es queda només en memòria */ } }
       const ride = mapRide(r);
       ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p) })) : [];
       ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
@@ -293,7 +293,7 @@ window.createDemoStore = function () {
         fields.hidden = isAdmin() && typeof d.hidden === 'boolean' ? d.hidden : !!r.hidden;
         if (!isAdmin() && r.reviewStatus === 'rejected') fields.reviewStatus = 'pending';   // es torna a revisar
         const prev = { ...r }; Object.assign(r, fields);
-        if (JSON.stringify(prev.trackData || null) !== JSON.stringify(r.trackData || null) || JSON.stringify(prev.extraTracks || []) !== JSON.stringify(r.extraTracks || [])) { r.surface = null; r.surfaceAsk = Date.now(); }
+        if (JSON.stringify(prev.trackData || null) !== JSON.stringify(r.trackData || null) || JSON.stringify(prev.extraTracks || []) !== JSON.stringify(r.extraTracks || [])) { r.surface = r.trackData ? (d.surface || demoSurface(r)) : null; }
         if (isAdmin() && prev.organizerId !== u.id) {
           const MAPF = { title: 'title', description: 'description', date: 'date', endDate: 'end_day', start: 'start_place', province: 'province', level: 'difficulty', track: 'track_url', image: 'image_path', trackData: 'track_points', extraTracks: 'extra_tracks', organizerId: 'organizer_id' };
           const ch = Object.keys(MAPF).filter((k) => JSON.stringify(prev[k] ?? null) !== JSON.stringify(r[k] ?? null)).map((k) => MAPF[k]);
@@ -314,7 +314,7 @@ window.createDemoStore = function () {
       fields.hidden = isAdmin() && !!d.hidden;
       // La primera sortida d’un compte queda pendent de revisió
       fields.reviewStatus = isAdmin() || S.rides.some((x) => x.organizerId === u.id && (x.reviewStatus || 'published') === 'published') ? 'published' : 'pending';
-      const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [], surfaceAsk: Date.now() };
+      const r = { id: uid(), slug: slugOf(fields.date, fields.endDate, S.rides.flatMap((x) => [x.slug, ...(x.aliases || [])])), aliases: [], ...fields, participants: fields.organizerId === meId ? [meId] : [], comments: [] }; if (r.trackData) r.surface = d.surface || demoSurface(r);
       S.rides.push(r);
       try { save(); } catch (e) { S.rides.pop(); throw e; }
       return wait(r.slug);
@@ -396,6 +396,8 @@ window.createDemoStore = function () {
       if (!isAdmin()) deny('No permès.');
       return wait(S.log.filter((x) => !before || x.id < before).sort((a, b) => b.id - a.id).slice(0, limit).map((x) => ({ ...x })));
     },
+    async saveSurface(id, surface) { const r = S.rides.find((x) => x.id === id); if (r) { r.surface = surface; save(); } return wait(); },
+    async surfacePending() { return wait(S.rides.filter((r) => r.trackData && !r.surface).map((r) => r.id)); },
     async systemStatus() {
       if (!isAdmin()) deny('No permès.');
       const day0 = new Date(); day0.setHours(0, 0, 0, 0);

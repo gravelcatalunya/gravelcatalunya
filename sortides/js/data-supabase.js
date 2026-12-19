@@ -181,6 +181,7 @@ window.createSupabaseStore = function (cfg) {
         // Total de tots els tracks (és el que surt a les targetes i a les estadístiques)
         distance_km: d.trackData ? Math.round([d.trackData, ...(d.extraTracks || [])].reduce((n, x) => n + (Number(x.km) || 0), 0) * 10) / 10 : null,
         elevation_gain: d.trackData ? [d.trackData, ...(d.extraTracks || [])].reduce((n, x) => n + (Number(x.up) || 0), 0) : null,
+        ...(d.trackData && d.surface ? { surface: d.surface } : {}),   // ferm calculat al navegador (la base de dades en comprova el format)
       };
       if (id) return ok(await sb.from('rides').update(row).eq('id', id).select('slug').single()).slug;
       const r = ok(await sb.from('rides').insert(row).select('id,slug').single());
@@ -231,6 +232,8 @@ window.createSupabaseStore = function (cfg) {
       if (before) q = q.lt('id', before);
       return ok(await q).map((x) => ({ id: x.id, at: x.at, actor: x.actor_name, action: x.action, kind: x.target_kind, targetId: x.target_id, label: x.target_label, detail: x.detail || {} }));
     },
+    async saveSurface(id, surface) { ok(await sb.from('rides').update({ surface }).eq('id', id)); },
+    async surfacePending() { return ok(await sb.from('rides').select('id').in('surface_state', ['pending', 'error']).limit(60)).map((x) => x.id); },
     async systemStatus() {
       const [st, sf] = await Promise.all([sb.rpc('admin_system_status'), sb.rpc('admin_surface_status')]);
       return { ...ok(st), surface: sf.error ? null : sf.data };
