@@ -83,6 +83,7 @@ function errText(e) {
   if (e?.code === '42501' || /row-level security|permission|permís|No permès/i.test(m)) return 'No tens permís per fer això.';
   if (m === 'username_taken' || /profiles_username_key|duplicate key/i.test(m)) return 'Aquest nom d’usuari ja existeix. Prova’n un altre.';
   if (/rate_limited/.test(m)) return 'Massa accions seguides. Espera un minut i torna-ho a provar.';
+  if (/delete_denied/.test(m)) return 'No es pot esborrar: s’hi ha apuntat més gent. Anul·la-la, així rebran l’avís.';
   if (/message_length/.test(m)) return 'L’assumpte ha de tenir entre 3 i 100 caràcters i el missatge, entre 5 i 2.000.';
   if (/message_rate/.test(m)) return 'Ja s’han enviat massa missatges d’aquesta sortida en les últimes 24 hores. Torna-ho a provar demà.';
   if (/username_reserved/.test(m)) return 'Aquest nom d’usuari està reservat. Prova’n un altre.';
@@ -212,24 +213,27 @@ const RT_ICONS = {
 };
 function rideToolsHTML(r, joined, open) {
   const key = esc(rideKey(r));
-  const tile = (o) => {
-    const inner = `<span class="rt-i" aria-hidden="true"><svg viewBox="0 0 24 24">${RT_ICONS[o.ico]}</svg></span><span class="rt-l">${o.label}</span>`;
-    const attrs = `class="rt${o.danger ? ' danger' : ''}" title="${esc(o.title)}" aria-label="${esc(o.title)}"`;
-    return o.href ? `<a ${attrs} href="${o.href}">${inner}</a>` : `<button type="button" ${attrs} id="${o.id}">${inner}</button>`;
+  // Botons com els de «Comparteix i descarrega», amb una icona de color al costat del text
+  const btn = (o) => {
+    const inner = `<span class="rtb-e" aria-hidden="true">${o.emo}</span>${o.label}`;
+    const cls = `btn block rtb ${o.danger ? 'danger' : 'ghost'}`;
+    return o.href ? `<a class="${cls}" href="${o.href}">${inner}</a>` : `<button type="button" class="${cls}" id="${o.id}">${inner}</button>`;
   };
   const own = [
-    tile({ ico: 'edit', label: 'Edita', title: 'Edita la sortida', href: `#edita-${key}` }),
-    tile({ ico: 'copy', label: 'Duplica', title: 'Duplica la sortida (per exemple, per passar-la a un altre dia)', href: `#duplica-${key}` }),
-    r.count > (joined ? 1 : 0) ? tile({ ico: 'write', label: 'Avisa els inscrits', title: 'Avisa les persones apuntades d’un canvi (els arriba per correu)', id: 'msgRide' }) : '',
-    open ? (r.cancelled ? tile({ ico: 'undo', label: 'Reactiva', title: 'Reactiva la sortida', id: 'uncancel' })
-      : tile({ ico: 'ban', label: 'Anul·la', title: 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
+    btn({ emo: '✏️', label: 'Edita la sortida', href: `#edita-${key}` }),
+    btn({ emo: '📄', label: 'Duplica la sortida', href: `#duplica-${key}` }),
+    r.count > (joined ? 1 : 0) ? btn({ emo: '🔔', label: 'Avisa els inscrits', id: 'msgRide' }) : '',
+    open ? (r.cancelled ? btn({ emo: '🔄', label: 'Reactiva la sortida', id: 'uncancel' })
+      : btn({ emo: '🚫', label: 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
+    // Qui l'ha creada la pot esborrar si no s'hi ha apuntat ningú més (l'administració ho té a la seva secció)
+    !isAdmin() && r.count <= (joined ? 1 : 0) ? btn({ emo: '🗑️', label: 'Esborra la sortida', id: 'delRide', danger: true }) : '',
   ].join('');
   const adm = isAdmin() ? [
-    tile({ ico: 'move', label: r.collab ? 'Passa a social' : 'Passa a col·lab.', title: r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions', id: 'collabRide' }),
-    tile({ ico: 'trash', label: 'Esborra', title: 'Esborra la sortida definitivament', id: 'delRide', danger: true }),
+    btn({ emo: '🔀', label: r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Col·laboracions', id: 'collabRide' }),
+    btn({ emo: '🗑️', label: 'Esborra la sortida', id: 'delRide', danger: true }),
   ].join('') : '';
-  return `<div class="ride-tools"><p class="rt-h">Gestiona la sortida</p><div class="rt-grid">${own}</div></div>
-    ${adm ? `<div class="ride-tools admin"><p class="rt-h">Administració</p><div class="rt-grid">${adm}</div></div>` : ''}`;
+  return `<div class="ride-tools"><p class="rt-h">Gestiona la sortida</p><div class="rtb-list">${own}</div>
+    ${adm ? `<p class="rt-h rt-adm">Només administració</p><div class="rtb-list">${adm}</div>` : ''}</div>`;
 }
 // Portada: només el dia (o els dies), sense hora ni descripció, perquè sigui compacta
 function featWhen(r) {

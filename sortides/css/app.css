@@ -1078,3 +1078,36 @@ nav.main a{white-space:nowrap}
 /* Capçalera «Properes sortides» més petita */
 .intro h1{font-size:clamp(1.7rem,4.2vw,2.8rem);margin-top:8px}
 .intro p{margin-top:6px}
+
+/* ===== Eines de la sortida amb icones ===== */
+.ride-tools{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.ride-tools.admin{margin-top:12px;padding:12px;border:1px dashed #C9A227;border-radius:16px;background:linear-gradient(#FFF9E6,#FFFDF5)}
+.rt-h{margin:0 0 10px;font:800 .7rem/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.ride-tools.admin .rt-h{color:#8A6D0B}
+.rt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.rt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:84px;padding:10px 6px;border:1px solid var(--line);border-radius:16px;
+  background:var(--surface);color:var(--ink);text-decoration:none;font:inherit;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
+.rt:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(10,14,23,.1);border-color:var(--brand)}
+.rt:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.rt-i{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(0,186,173,.12);color:var(--brand-text)}
+.rt-i svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.rt-l{font-size:.78rem;font-weight:700;line-height:1.15;text-align:center}
+.rt.danger .rt-i{background:#FDECEA;color:#B42318}
+.rt.danger:hover{border-color:#B42318}
+.rt.danger .rt-l{color:#B42318}
+.ride-tools.admin .rt{background:#fff}
+@media (prefers-reduced-motion:reduce){.rt{transition:none}.rt:hover{transform:none}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ride-tools.admin{background:rgba(201,162,39,.08)} :root:not([data-theme="light"]) .ride-tools.admin .rt{background:var(--surface)}}
+:root[data-theme="dark"] .ride-tools.admin{background:rgba(201,162,39,.08)}
+:root[data-theme="dark"] .ride-tools.admin .rt{background:var(--surface)}
+.rt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rt{min-height:76px;flex-direction:row;justify-content:flex-start;gap:10px;padding:10px 12px}
+.rt-l{text-align:left;font-size:.84rem}
+.rt-i{flex:none}
+.rt-l{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+
+/* ===== Eines de la sortida: botons com «Comparteix i descarrega» ===== */
+.rtb-list{display:flex;flex-direction:column;gap:10px}
+.ride-tools .btn.rtb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0}
+.rtb-e{font-size:1.15rem;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;letter-spacing:0}
+.rt-adm{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);color:#8A6D0B}

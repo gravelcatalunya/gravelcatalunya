@@ -201,7 +201,8 @@ window.createSupabaseStore = function (cfg) {
       ok(await sb.from('rides').update({ cancelled, cancel_reason: cancelled ? (reason || null) : null }).eq('id', id).select('id').single());
     },
     async deleteRide(id, imagePath, gpxPath, extraGpx = []) {
-      ok(await sb.from('rides').delete().eq('id', id));
+      // Si la base de dades no ho permet (hi ha gent apuntada), no s'esborra res i no dona error: es comprova
+      if (!ok(await sb.from('rides').delete().eq('id', id).select('id')).length) throw new Error('delete_denied');
       try { await this.removeImage(imagePath); await this.removeGpx(gpxPath); for (const g of extraGpx) await this.removeGpx(g); } catch (e) { /* els fitxers òrfens no són crítics */ }
     },
     async join(rideId, userId) { ok(await sb.from('signups').insert({ ride_id: rideId, user_id: userId })); },

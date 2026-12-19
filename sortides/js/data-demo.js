@@ -339,8 +339,8 @@ window.createDemoStore = function () {
       r.cancelled = cancelled; r.cancelReason = cancelled ? reason || '' : ''; save(); return wait();
     },
     async deleteRide(id) {
-      if (!isAdmin()) deny('Només l’administració pot esborrar sortides.');
-      const r = S.rides.find((x) => x.id === id); if (r) logAdd('delete', 'ride', null, r.title, { date: r.date, organizer: nameOf(r.organizerId) || null });
+      const r = S.rides.find((x) => x.id === id), me = active();
+      if (!isAdmin() && !(me && r && r.organizerId === me.id && !r.participants.some((p) => p !== me.id))) throw new Error('delete_denied'); if (r) logAdd('delete', 'ride', null, r.title, { date: r.date, organizer: nameOf(r.organizerId) || null });
       S.rides = S.rides.filter((x) => x.id !== id); save(); return wait();
     },
     async join(rideId, userId) {
