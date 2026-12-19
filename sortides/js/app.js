@@ -452,7 +452,7 @@ async function detail(id, my) {
   $('#gpxRide')?.addEventListener('click', () => downloadGpx(r));
   $('#cancelRide')?.addEventListener('click', () => openCancel(r));
   $('#msgRide')?.addEventListener('click', () => openMessage(r, joined));
-  if (r.trackData && !r.surface) liveSurface(r, my);
+  if (r.trackData && surfSuspect(r.surface)) liveSurface(r, my);
   $('#uncancel')?.addEventListener('click', async (e) => {
     if (!await confirmDlg('La sortida tornarà a estar activa i la gent s’hi podrà tornar a apuntar.', 'Reactiva la sortida')) return;
     try { await store.setCancelled(r.id, false, ''); toast('Sortida reactivada.'); route(true); } catch (err) { toast(errText(err)); }
@@ -516,8 +516,10 @@ function surfBar(o, p, cls = '') {
   return `<div class="surf-bar${cls}" role="img" aria-label="${esc(SURF.filter(([k]) => p[k]).map(([k, l]) => `${l} ${p[k]} %`).join(', '))}">${SURF.filter(([k]) => o[k] > 0)
     .map(([k, l]) => `<span class="sf-${k}" style="flex-grow:${o[k]}" title="${esc(l)}: ${km(o[k])} km (${p[k]} %)"></span>`).join('')}</div>`;
 }
-function surfaceHTML(r) {
-  const s = r.surface;
+// Un ferm desat amb gairebé tot «sense dades» ve d'un intent fallit anterior: es torna a calcular
+const surfSuspect = (s) => !s || (surfPct(s.total)?.nd ?? 100) >= 90;
+function surfaceHTML(r, fresh = false) {
+  const s = fresh || !surfSuspect(r.surface) ? r.surface : null;
   if (!s) {
     // Encara no està desat: es calcula ara mateix al navegador (vegeu liveSurface), com el mapa i l'altimetria
     if (!r.trackData) return '';
@@ -538,13 +540,18 @@ function surfaceHTML(r) {
 // Ferm en temps real: si la sortida encara no el té desat, es calcula al navegador en obrir la fitxa.
 // Quan l'obre qui l'organitza o l'administració, el resultat es desa perquè la resta ja el trobi fet.
 async function liveSurface(r, my) {
-  const msg = (t) => { const m = $('#surfMsg'); if (m && my === seq) m.textContent = t; };
+  let note = 'Calculant el ferm del recorregut amb OpenStreetMap…';
+  const t0 = Date.now(), msg = (t) => { note = t; paint(); };
+  const paint = () => { const m = $('#surfMsg'); if (m && my === seq) m.textContent = `${note} (${Math.round((Date.now() - t0) / 1000)} s)`; };
+  const tick = setInterval(paint, 1000);
   try {
     const s = await GCTrack.surfaceAll(allTracks(r).map((t) => t.pts), msg);
+    clearInterval(tick);
     if (my !== seq) return;
-    const box = $('#surfBox'); if (box) box.outerHTML = surfaceHTML({ ...r, surface: s });
+    const box = $('#surfBox'); if (box) box.outerHTML = surfaceHTML({ ...r, surface: s }, true);
     if (canEdit(r) && r.reviewStatus !== 'rejected') store.saveSurface(r.id, s).catch((e) => console.warn('ferm: no s’ha pogut desar', e));
   } catch (e) {
+    clearInterval(tick);
     console.warn('ferm', e);
     if (my !== seq) return;
     const box = $('#surfBox'); if (!box) return;
@@ -1500,7 +1507,8 @@ async function admStatus(my, box) {
   if (!s) { box.innerHTML = `${admHead('Estat', '')}<div class="empty">No s’ha pogut carregar l’estat. Comprova que s’ha executat la migració del panell (migracio-panell.sql).</div>`; return; }
   const checks = statusChecks(s), bad = checks.filter((c) => c.st !== 'ok').length;
   box.innerHTML = `${admHead('Estat', bad ? `${bad} aspecte${bad > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament')}
-    <div class="adm-tools end"><span class="muted">Consultat ${timeShort(new Date().toISOString())}</span><button type="button" class="btn ghost small" id="stRefresh">Actualitza</button></div>
+    <div class="adm-tools end"><span class="muted">Consultat ${timeShort(new Date().toISOString())}</span><button type="button" class="btn ghost small" id="osmTest">Prova la connexió amb OpenStreetMap</button><button type="button" class="btn ghost small" id="stRefresh">Actualitza</button></div>
+    <div id="osmRes" aria-live="polite"></div>
     <div class="sys-grid">${checks.map((c) => `<div class="sys sys-${c.st}">
       <p class="sys-t">${esc(c.t)}<span class="sys-st"><span aria-hidden="true">${c.st === 'ok' ? '✓' : c.st === 'warn' ? '!' : '✕'}</span>${ST_LABEL[c.st]}</span></p>
       <p class="sys-big">${c.big}</p>${c.bar != null ? `<span class="sys-bar" role="img" aria-label="${c.bar}% utilitzat"><span style="width:${c.bar}%"></span></span>` : ''}
@@ -1508,6 +1516,15 @@ async function admStatus(my, box) {
     ${(s.errors || []).length ? `<h3 class="lg-day">Últims errors d’enviament</h3><ul class="sys-errs">${s.errors.map((x) => `<li><time>${esc(dateShort(x.at))} ${esc(timeShort(x.at))}</time><span>${esc(x.kind)} · intent ${x.attempts}</span><code>${esc(x.error)}</code></li>`).join('')}</ul>
       <p class="muted adm-foot">Si l’error parla d’autenticació o d’IP, revisa la clau de l’API de Brevo als secrets de la funció «avisos» i que el bloqueig per IP estigui desactivat.</p>` : ''}`;
   $('#stRefresh').addEventListener('click', () => openAdmSection('estat', seq, false));
+  // Comprova des d'aquest navegador si es pot arribar als servidors d'OpenStreetMap que calculen el ferm
+  $('#osmTest').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    $('#osmRes').innerHTML = '<p class="hint">Provant els servidors (pot trigar fins a 25 s)…</p>';
+    const res = await GCTrack.testOverpass();
+    const okN = res.filter((x) => x.ok).length;
+    $('#osmRes').innerHTML = `<div class="sys ${okN ? 'sys-ok' : 'sys-bad'}" style="margin-bottom:12px"><p class="sys-t">Connexió amb OpenStreetMap<span class="sys-st"><span aria-hidden="true">${okN ? '✓' : '✕'}</span>${okN ? `${okN} de ${res.length} responen` : 'Cap respon'}</span></p>
+      <ul class="sys-errs">${res.map((x) => `<li><span><b>${esc(x.host)}</b></span><span>${x.ok ? `✓ ${fmtNum(x.ms)} ms · ${x.n} camins` : '✕'}</span>${x.ok ? '' : `<code>${esc(x.error)}</code>`}</li>`).join('')}</ul>
+      ${okN ? '' : '<p class="sys-sub">Si diu «no s’hi ha pogut connectar», el navegador o la pàgina ho estan bloquejant (comprova que has penjat l’index.html nou). Si diu «ha respost 429/504», els servidors van saturats.</p>'}</div>`;
+  }));
   // Ferm de les sortides que encara no el tenen (les d'abans d'aquesta funció): es calcula aquí mateix, una rere l'altra
   $('#surfNow')?.addEventListener('click', async (e) => {
     const b = e.currentTarget; b.disabled = true;
@@ -1695,7 +1712,7 @@ function legalHTML() {
       <li><strong>GitHub Pages:</strong> allotjament de l’app. Quan l’obres, rep la teva adreça IP.</li>
       <li><strong>Cloudflare Turnstile:</strong> verificació que no ets un robot en entrar o registrar-te.</li>
       <li><strong>Brevo</strong>, proveïdor de correu que envia els missatges del compte i els avisos de les sortides. Només rep la teva adreça i el text del missatge.</li>
-      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut a OpenStreetMap (overpass-api.de).</li>
+      <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adreça IP. Per calcular el ferm d’un recorregut, el teu navegador també envia el recorregut als servidors públics d’OpenStreetMap (Overpass: overpass-api.de, overpass.kumi.systems i overpass.private.coffee).</li>
     </ul>`)}
     ${sec(8, 'Els teus drets', `<p>Pots exercir els drets d’accés, rectificació, supressió, oposició, limitació del tractament i portabilitat de les teves dades:</p>
     <ul>

@@ -501,7 +501,9 @@ window.GCTrack = (() => {
     if (ROADS.has(hw)) return 'asfalt';
     return 'nd';
   }
-  const OVERPASS = 'https://overpass-api.de/api/interpreter';
+  // Servidors públics d'OpenStreetMap (Overpass). Es pregunta al primer i, si en pocs segons no respon,
+  // també als altres: el primer que contesta bé és el que val.
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   const HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|pedestrian|cycleway|busway|road|track|path|footway|bridleway|steps|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link';
   // El recorregut es parteix en trossos d'1,5 km com a màxim i es demanen els camins de cada rectangle (amb 30 m de marge).
   // És una consulta molt més lleugera per al servidor que buscar «al voltant» de tota la línia.
@@ -519,22 +521,44 @@ window.GCTrack = (() => {
     const m = 0.0003;
     return boxes.map((b) => [b.s - m, b.w - m * 1.35, b.n + m, b.e + m * 1.35].map((x) => x.toFixed(5)).join(','));
   }
+  function askOne(url, q, signal) {
+    const t0 = Date.now();
+    return fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal }).then(async (r) => {
+      if (!r.ok) throw new Error(`${new URL(url).host}: ha respost ${r.status}`);
+      const j = await r.json();
+      if (!Array.isArray(j.elements)) throw new Error(`${new URL(url).host}: resposta sense dades`);
+      return { elements: j.elements, host: new URL(url).host, ms: Date.now() - t0 };
+    }, (e) => { throw new Error(`${new URL(url).host}: ${e.name === 'AbortError' ? 'no ha respost a temps' : 'no s’hi ha pogut connectar (' + (e.message || e) + ')'}`); });
+  }
+  function askHedged(q) {
+    return new Promise((resolve, reject) => {
+      const ctls = [], errs = []; let done = false, started = 0;
+      const start = () => {
+        if (done || started >= OVERPASS.length) return;
+        const ctl = new AbortController(); ctls.push(ctl); const i = started++;
+        const to = setTimeout(() => ctl.abort(), 30000);
+        askOne(OVERPASS[i], q, ctl.signal).then((r) => { clearTimeout(to); if (done) return; done = true; ctls.forEach((c) => c !== ctl && c.abort()); resolve(r); },
+          (e) => { clearTimeout(to); if (done) return; errs.push(e.message); if (errs.length === OVERPASS.length) { done = true; reject(new Error(errs.join(' · '))); } else start(); });
+      };
+      start();
+      setTimeout(start, 6000); setTimeout(start, 12000);
+    });
+  }
   async function overpassQuery(q, onStep) {
-    let last = '';
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
-      try {
-        const r = await fetch(OVERPASS, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ctl.signal });
-        if (r.ok) { const j = await r.json(); return Array.isArray(j.elements) ? j.elements : []; }
-        last = `el servidor ha respost ${r.status}`;
-        if (![429, 502, 503, 504].includes(r.status)) break;
-      } catch (e) {
-        last = e.name === 'AbortError' ? 'el servidor no ha respost a temps' : `no s’hi ha pogut connectar (${e.message || e})`;
-      } finally { clearTimeout(t); }
-      onStep?.('OpenStreetMap va carregat, ho tornem a provar…');
-      await new Promise((res) => setTimeout(res, 3000 * (attempt + 1)));
+    try { return (await askHedged(q)).elements; } catch (e) {
+      onStep?.('Els servidors d’OpenStreetMap van carregats, ho tornem a provar…');
+      await new Promise((res) => setTimeout(res, 4000));
+      try { return (await askHedged(q)).elements; } catch (e2) { throw new Error('OpenStreetMap no ha respost. ' + e2.message); }
     }
-    throw new Error('OpenStreetMap: ' + last);
+  }
+  // Prova ràpida de connexió (Administració → Estat): demana els camins d'un quadrat petit a cada servidor
+  async function testOverpass() {
+    const q = '[out:json][timeout:20];way[highway](41.3870,2.1690,41.3890,2.1710);out tags 5;';
+    return Promise.all(OVERPASS.map(async (url) => {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
+      try { const r = await askOne(url, q, ctl.signal); return { host: r.host, ok: true, ms: r.ms, n: r.elements.length }; }
+      catch (e) { return { host: new URL(url).host, ok: false, error: e.message }; } finally { clearTimeout(to); }
+    }));
   }
   async function overpassWays(pts, onStep) {
     const boxes = boxesOf(pts), ways = new Map();
@@ -598,5 +622,5 @@ window.GCTrack = (() => {
     tracks.forEach((t) => Object.keys(total).forEach((k) => { total[k] += t[k]; }));
     return { v: 1, at: new Date().toISOString(), tracks, total };
   }
-  return { parseGpx, fromPoints, toGpx, summary, miniSvg, noGpxMini, thumbPath, render, renderMulti, colorOf, fmtKm, classifyWay, measureSurface, surfaceOf, surfaceAll };
+  return { parseGpx, fromPoints, toGpx, summary, miniSvg, noGpxMini, thumbPath, render, renderMulti, colorOf, fmtKm, classifyWay, measureSurface, surfaceOf, surfaceAll, testOverpass };
 })();
