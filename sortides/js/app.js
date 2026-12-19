@@ -1937,7 +1937,7 @@ async function profile(username, my) {
       <div><b>${fmtNum(st.organized)}</b>sortides organitzades</div>
     </div>
     ${provs.length ? `<div class="pprov">${provs.map(([p, n]) => `<span class="tagl">${esc(p)} <b>${n}</b></span>`).join('')}</div>` : ''}
-    <section class="card mdl-card" id="medals" aria-labelledby="mdlH"><div class="mdl-head"><h2 id="mdlH">Medalles ${new Date().getFullYear()}</h2><span class="hint">Es reinicien cada 1 de gener</span></div><div class="mdl-grid"><p class="muted">Carregant…</p></div></section>
+    ${medalsSection(st, since)}
     <div class="pcols">
       <section class="card"><h2>Properes sortides</h2>${list(st.upcoming || [], false)}</section>
       <section class="card"><h2>Darreres sortides</h2>${list(st.recent || [], true)}</section>
@@ -1945,25 +1945,41 @@ async function profile(username, my) {
   loadMedals(st.username, my);
 }
 
+// Secció de medalles (perfil i «El meu compte»). Sense «st» no surt la targeta amb el nom.
+const medalsSection = (st, since) => `
+    <section class="mdl-sec" id="medals" aria-labelledby="mdlH">
+      <div class="mdl-top${st ? '' : ' solo'}">
+        ${st ? `<div class="mdl-who"><b>${esc(st.username)}</b><span class="mdl-chip">🚵 A la comunitat des de ${since.getFullYear()}</span><span class="mdl-sub">${fmtNum(st.done)} sortides · ${fmtNum(st.km)} km</span></div>` : ''}
+        <div class="mdl-hero"><h2 id="mdlH">Medalles ${new Date().getFullYear()}</h2>
+          <div class="mdl-score"><div class="mdl-num"><b>–</b><span>aconseguides</span></div>
+            <svg class="mdl-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" class="trk"/><circle cx="32" cy="32" r="27" class="val" stroke-dasharray="0 170"/><text x="32" y="37" text-anchor="middle">0%</text></svg></div>
+          <span class="mdl-reset">📅 Es reinicien cada 1 de gener</span></div>
+      </div>
+      <div class="mdl-grid"><p class="muted">Carregant…</p></div>
+    </section>`;
+
 async function loadMedals(username, my) {
   const box = $('#medals .mdl-grid'); if (!box) return;
   const on = await medalsEnabled();
   if (my !== seq || !$('#medals')) return;
   if (!on && !isAdmin()) { $('#medals').remove(); return; }
-  if (!on) $('#medals .mdl-head h2').insertAdjacentHTML('beforeend', ' <span class="mdl-off">Ocultes per a tothom</span>');
+  if (!on) $('#mdlH').insertAdjacentHTML('beforeend', ' <span class="mdl-off">Ocultes per a tothom</span>');
   let data;
   try { data = store.userMedals ? await store.userMedals(username) : null; } catch (e) { data = null; }
   if (my !== seq || !$('#medals')) return;
   if (!data?.medals) { box.innerHTML = '<p class="muted">Les medalles encara no estan disponibles.</p>'; return; }
   const byCode = Object.fromEntries(data.medals.map((m) => [m.code, m]));
   const won = data.medals.filter((m) => m.earned).length;
-  $('#medals .mdl-head .hint').textContent = `${won} de ${MEDALS.length} aconseguides · es reinicien cada 1 de gener`;
+  const pct = Math.round(won / MEDALS.length * 100), circ = 2 * Math.PI * 27;
+  $('#medals .mdl-num b').innerHTML = `${won} <small>de</small> ${MEDALS.length}`;
+  $('#medals .mdl-ring .val').setAttribute('stroke-dasharray', `${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}`);
+  $('#medals .mdl-ring text').textContent = `${pct}%`;
   box.innerHTML = MEDALS.map((d) => {
     const m = byCode[d.code] || { progress: 0, goal: 1, earned: false };
     const prog = Math.min(Number(m.progress) || 0, Number(m.goal) || 1), goal = Number(m.goal) || 1;
     const unit = d.code === 'volta' ? 'km' : (goal === 1 ? d.unit[0] : d.unit[1]);
     return `<div class="mdl${m.earned ? ' won' : ''}">
-      <div class="mdl-ico" aria-hidden="true">${d.icon}</div>
+      <div class="mdl-art" style="--rib:${['#00BAAD', '#1E2A44', '#00968B'][MEDALS.indexOf(d) % 3]}" aria-hidden="true"><span class="mdl-rib"></span><span class="mdl-disc"><span>${d.icon}</span></span></div>
       <div class="mdl-txt"><b>${esc(d.name)}</b>
         ${m.earned ? '<span class="mdl-ok">✓ Aconseguida</span>' : `<span class="mdl-bar" role="img" aria-label="${fmtNum(prog)} de ${fmtNum(goal)} ${unit}"><i style="width:${(prog / goal * 100).toFixed(0)}%"></i></span><span class="mdl-prog">${fmtNum(prog)} / ${fmtNum(goal)} ${unit}</span>`}
         <p>${esc(d.how)}</p>
@@ -1971,7 +1987,7 @@ async function loadMedals(username, my) {
           <option value="auto"${!m.override ? ' selected' : ''}>Automàtica</option><option value="grant"${m.override === 'grant' ? ' selected' : ''}>Concedida a mà</option><option value="revoke"${m.override === 'revoke' ? ' selected' : ''}>Retirada a mà</option></select></label>
           <label class="mdl-adm"><span>Comptador:</span><input type="number" inputmode="numeric" min="0" max="100000" step="1" value="${Number(m.progress) || 0}" data-mdladj="${d.code}" aria-label="Comptador de la medalla ${esc(d.name)}"><span>${unit}</span>${m.adjust ? `<em title="Calculat automàticament: ${fmtNum(m.base)}">${m.adjust > 0 ? '+' : ''}${fmtNum(m.adjust)} a mà</em>` : ''}</label>` : ''}
       </div></div>`;
-  }).join('') + '<p class="hint mdl-foot">Compten les sortides socials que ja s’han fet (no les d’Avantatges) i on la persona hi va anar. Les sortides organitzades compten si hi va anar almenys una altra persona.</p>';
+  }).join('') + '<p class="mdl-foot"><span aria-hidden="true">ⓘ</span> Compten les sortides socials que ja s’han fet (no les d’Avantatges) i on la persona hi va anar. Les sortides organitzades compten si hi va anar almenys una altra persona.</p>';
   $$('[data-mdladj]', box).forEach((inp) => {
     const before = inp.value;
     const save = async () => {
@@ -2168,6 +2184,7 @@ async function account(my) {
   if (my !== seq) return;
   $('#app').innerHTML = `<div class="wrap">
     <div class="pagehead"><h1>El meu compte</h1><p>Les teves dades a Gravel Catalunya.</p></div>
+    ${medalsSection(null)}
     ${mineUnpub.length ? `<section class="formcard myprop"><h2>Les meves propostes</h2><ul class="mod-list">${mineUnpub.map((r) => `<li class="mod-item ${r.reviewStatus}"><div class="mi-body"><a href="#sortida-${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
       <span>${r.reviewStatus === 'pending' ? 'Pendent de revisió per part de l’administració' : `No publicada${r.reviewNote ? ` · Motiu: ${esc(r.reviewNote)}` : ''} · edita-la i es tornarà a revisar`}</span></div>
       <div class="mi-acts"><a class="btn ghost small" href="#${r.reviewStatus === 'rejected' ? 'edita' : 'sortida'}-${esc(rideKey(r))}">${r.reviewStatus === 'rejected' ? 'Edita-la' : 'Mira-la'}</a></div></li>`).join('')}</ul></section>` : ''}
@@ -2198,6 +2215,7 @@ async function account(my) {
       <p>Si esborres el compte, se suprimeixen de manera definitiva el teu nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen, sense el teu nom, perquè l’administració les pugui reassignar. Aquesta acció no es pot desfer.</p>
       <button class="btn danger" id="pDel">Esborra el meu compte</button>
     </section></div>`;
+  loadMedals(ME.username, my);
   const userOk = wireUsername(ME.username);
   $('#pPass')?.addEventListener('click', () => openNewPassword());
   $('#pf').addEventListener('submit', (e) => {

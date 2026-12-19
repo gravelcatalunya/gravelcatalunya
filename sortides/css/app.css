@@ -1336,3 +1336,54 @@ a:hover .mbadge{filter:brightness(1.05)}
 .mdl-adm input[type=number]{width:84px;font-size:.8rem;padding:4px 8px;border-radius:8px;min-height:0}
 .mdl-adm em{white-space:nowrap;font-style:normal;font-weight:700;font-size:.7rem;color:#7A5200;background:#FFF3C4;padding:2px 6px;border-radius:999px}
 .mdl-adm{flex-wrap:wrap}
+
+/* ---------- Medalles del perfil (disseny amb medalles de cinta) ---------- */
+.mdl-sec{margin:22px 0 26px}
+.mdl-top{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:16px;margin-bottom:18px}
+@media (max-width:760px){.mdl-top{grid-template-columns:minmax(0,1fr)}}
+.mdl-who{display:flex;flex-direction:column;justify-content:center;gap:7px;padding:18px 22px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 28px -18px rgba(15,27,27,.35)}
+.mdl-who b{font:800 1.3rem/1.15 var(--display);overflow-wrap:anywhere}
+.mdl-chip{align-self:flex-start;font-size:.78rem;font-weight:700;color:var(--brand-text);background:var(--brand-soft);padding:4px 10px;border-radius:999px}
+.mdl-sub{font-size:.86rem;color:var(--muted)}
+.mdl-hero{display:flex;align-items:center;gap:18px 24px;flex-wrap:wrap;padding:20px 26px;border-radius:20px;border:1px solid color-mix(in srgb,var(--brand) 35%,var(--line));
+  background:linear-gradient(115deg,var(--brand-soft) 0%,var(--surface) 70%);box-shadow:0 10px 28px -18px rgba(0,150,139,.45)}
+.mdl-hero h2{margin:0;flex:1 1 auto;font:900 clamp(1.6rem,3.4vw,2.4rem)/1.05 var(--display);letter-spacing:-.01em;text-transform:none}
+.mdl-score{display:flex;align-items:center;gap:14px}
+.mdl-num{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+.mdl-num b{font:900 1.9rem/1 var(--display)}
+.mdl-num b small{font-size:1rem;font-weight:800;color:var(--muted)}
+.mdl-num span{font-size:.8rem;color:var(--muted);margin-top:4px}
+.mdl-ring{width:68px;height:68px;transform:rotate(-90deg)}
+.mdl-ring circle{fill:none;stroke-width:6}
+.mdl-ring .trk{stroke:color-mix(in srgb,var(--brand) 18%,transparent)}
+.mdl-ring .val{stroke:var(--brand);stroke-linecap:round;transition:stroke-dasharray .6s ease}
+.mdl-ring text{transform:rotate(90deg);transform-origin:32px 32px;font:900 15px var(--display);fill:var(--ink, currentColor)}
+.mdl-reset{font-size:.8rem;font-weight:600;color:var(--muted);border:1px solid var(--line);background:var(--surface);padding:6px 12px;border-radius:999px;white-space:nowrap}
+.mdl-off{vertical-align:middle}
+
+.mdl-sec .mdl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:980px){.mdl-sec .mdl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.mdl-sec .mdl-grid{grid-template-columns:minmax(0,1fr)}}
+.mdl-sec .mdl{align-items:center;gap:16px;padding:16px 18px 16px 12px;border-radius:20px;background:var(--surface);border:1px solid var(--line);box-shadow:0 10px 26px -18px rgba(15,27,27,.4)}
+.mdl-sec .mdl.won{border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
+.mdl-sec .mdl-txt b{font:800 1.08rem/1.2 var(--display)}
+.mdl-sec .mdl:not(.won) .mdl-txt b{color:var(--muted)}
+.mdl-sec .mdl-ok{align-self:flex-start}
+.mdl-sec .mdl-txt p{font-size:.86rem}
+
+/* La medalla: cinta en V + disc daurat amb la icona */
+.mdl-art{position:relative;flex:0 0 auto;width:80px;height:100px}
+.mdl-rib{position:absolute;top:0;left:50%;width:46px;height:44px;transform:translateX(-50%)}
+.mdl-rib::before,.mdl-rib::after{content:"";position:absolute;top:0;width:20px;height:44px;
+  background:linear-gradient(90deg,rgba(0,0,0,.18) 0 18%,transparent 18% 40%,rgba(255,255,255,.35) 40% 60%,transparent 60% 82%,rgba(0,0,0,.18) 82%),var(--rib)}
+.mdl-rib::before{left:4px;transform:skewX(22deg);transform-origin:top}
+.mdl-rib::after{right:4px;transform:skewX(-22deg);transform-origin:top}
+.mdl-disc{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle at 32% 28%,#FFF7D1 0%,#F6D56E 30%,#DDAA2A 62%,#A8770C 100%);
+  box-shadow:inset 0 0 0 2px #B98612,inset 0 0 0 5px #F9E39A,inset 0 0 0 6px #C9961E,0 6px 14px -4px rgba(122,82,0,.55)}
+.mdl-disc span{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.75rem;line-height:1;
+  background:radial-gradient(circle at 38% 32%,#FFFFFF 0%,#E8FAF7 55%,#BDEBE4 100%);box-shadow:inset 0 2px 4px rgba(0,0,0,.18);
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.mdl:not(.won) .mdl-art{filter:grayscale(1);opacity:.42}
+.mdl-foot{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2);font-size:.85rem;color:var(--muted)}
+.mdl-top.solo{grid-template-columns:minmax(0,1fr)}
