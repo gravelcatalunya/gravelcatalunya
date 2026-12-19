@@ -1962,7 +1962,7 @@ async function loadMedals(username, my) {
   const box = $('#medals .mdl-grid'); if (!box) return;
   const on = await medalsEnabled();
   if (my !== seq || !$('#medals')) return;
-  if (!on && !isAdmin()) { $('#medals').remove(); return; }
+  if (!on && !isAdmin()) { ($('#mdlFold') || $('#medals')).remove(); return; }
   if (!on) $('#mdlH').insertAdjacentHTML('beforeend', ' <span class="mdl-off">Ocultes per a tothom</span>');
   let data;
   try { data = store.userMedals ? await store.userMedals(username) : null; } catch (e) { data = null; }
@@ -1974,6 +1974,7 @@ async function loadMedals(username, my) {
   $('#medals .mdl-num b').innerHTML = `${won} <small>de</small> ${MEDALS.length}`;
   $('#medals .mdl-ring .val').setAttribute('stroke-dasharray', `${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}`);
   $('#medals .mdl-ring text').textContent = `${pct}%`;
+  if ($('#mdlSum')) $('#mdlSum').textContent = `${won} de ${MEDALS.length} aconseguides`;
   box.innerHTML = MEDALS.map((d) => {
     const m = byCode[d.code] || { progress: 0, goal: 1, earned: false };
     const prog = Math.min(Number(m.progress) || 0, Number(m.goal) || 1), goal = Number(m.goal) || 1;
@@ -2184,7 +2185,7 @@ async function account(my) {
   if (my !== seq) return;
   $('#app').innerHTML = `<div class="wrap">
     <div class="pagehead"><h1>El meu compte</h1><p>Les teves dades a Gravel Catalunya.</p></div>
-    ${medalsSection(null)}
+    <details class="card fold mdl-fold" id="mdlFold"><summary><h2>🏅 Les meves medalles ${new Date().getFullYear()}</h2><span class="wx-hint" id="mdlSum">Mira com vas aquest any</span></summary><div class="fold-body">${medalsSection(null)}</div></details>
     ${mineUnpub.length ? `<section class="formcard myprop"><h2>Les meves propostes</h2><ul class="mod-list">${mineUnpub.map((r) => `<li class="mod-item ${r.reviewStatus}"><div class="mi-body"><a href="#sortida-${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
       <span>${r.reviewStatus === 'pending' ? 'Pendent de revisió per part de l’administració' : `No publicada${r.reviewNote ? ` · Motiu: ${esc(r.reviewNote)}` : ''} · edita-la i es tornarà a revisar`}</span></div>
       <div class="mi-acts"><a class="btn ghost small" href="#${r.reviewStatus === 'rejected' ? 'edita' : 'sortida'}-${esc(rideKey(r))}">${r.reviewStatus === 'rejected' ? 'Edita-la' : 'Mira-la'}</a></div></li>`).join('')}</ul></section>` : ''}

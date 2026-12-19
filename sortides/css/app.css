@@ -1387,3 +1387,41 @@ a:hover .mbadge{filter:brightness(1.05)}
 .mdl:not(.won) .mdl-art{filter:grayscale(1);opacity:.42}
 .mdl-foot{display:flex;gap:8px;align-items:flex-start;margin:16px 0 0;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2);font-size:.85rem;color:var(--muted)}
 .mdl-top.solo{grid-template-columns:minmax(0,1fr)}
+
+/* ---------- Medalles més compactes ---------- */
+.mdl-sec{margin:16px 0 20px}
+.mdl-top{gap:12px;margin-bottom:12px}
+.mdl-who{padding:12px 16px;gap:5px;border-radius:16px}
+.mdl-who b{font-size:1.1rem}
+.mdl-hero{padding:12px 18px;gap:10px 18px;border-radius:16px}
+.mdl-hero h2{font-size:clamp(1.25rem,2.4vw,1.65rem)}
+.mdl-num b{font-size:1.4rem}
+.mdl-num b small{font-size:.8rem}
+.mdl-num span{font-size:.72rem}
+.mdl-ring{width:50px;height:50px}
+.mdl-ring text{font-size:14px}
+.mdl-reset{font-size:.72rem;padding:4px 10px}
+.mdl-sec .mdl-grid{gap:10px}
+.mdl-sec .mdl{gap:10px;padding:10px 12px 10px 8px;border-radius:14px}
+.mdl-sec .mdl-txt{gap:3px}
+.mdl-sec .mdl-txt b{font-size:.92rem}
+.mdl-sec .mdl-txt p{font-size:.76rem;line-height:1.35;margin:0}
+.mdl-sec .mdl-ok{font-size:.56rem;padding:4px 7px}
+.mdl-sec .mdl-prog{font-size:.7rem}
+.mdl-sec .mdl-bar{height:5px}
+.mdl-art{width:54px;height:68px}
+.mdl-rib{width:32px;height:30px}
+.mdl-rib::before,.mdl-rib::after{width:14px;height:30px}
+.mdl-rib::before{left:3px}
+.mdl-rib::after{right:3px}
+.mdl-disc{width:50px;height:50px;box-shadow:inset 0 0 0 2px #B98612,inset 0 0 0 4px #F9E39A,inset 0 0 0 5px #C9961E,0 4px 10px -3px rgba(122,82,0,.5)}
+.mdl-disc span{width:36px;height:36px;font-size:1.2rem}
+.mdl-foot{margin-top:10px;padding:8px 12px;font-size:.76rem;border-radius:12px}
+.mdl-adm{margin-top:3px;font-size:.7rem}
+@media (max-width:600px){.mdl-sec .mdl-grid{grid-template-columns:minmax(0,1fr);gap:8px}.mdl-sec .mdl{padding:8px 12px 8px 6px}.mdl-hero{padding:12px 14px}.mdl-hero h2{flex-basis:100%}.mdl-reset{font-size:.68rem}}
+/* «El meu compte»: desplegable (tancat per defecte) */
+.mdl-fold{margin:0 0 18px}
+.mdl-fold > summary h2{font-size:.85rem}
+.mdl-fold .mdl-sec{margin:0}
+.mdl-fold:not([open]) #mdlSum{display:inline}
+details.mdl-fold[open] .wx-hint{display:inline}
