@@ -1443,3 +1443,6 @@ details.mdl-fold[open] .wx-hint{display:inline}
 .mdl-hero{align-content:center}
 @media (max-width:420px){.mdl-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mdl-prov b{font:800 .72rem/1 inherit;font-family:inherit;font-style:normal;color:var(--ink)}
+.mdl-fold .pcols{margin-top:14px}
+.mdl-public{margin:12px 0 0}
+details.mdl-fold > summary h2{text-transform:uppercase}

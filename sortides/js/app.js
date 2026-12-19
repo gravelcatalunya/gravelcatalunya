@@ -1916,6 +1916,18 @@ const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUse
 
 /* ---------------- Perfil ---------------- */
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString('ca', { maximumFractionDigits: d });
+// Contingut del perfil (capçalera, medalles i sortides): el fan servir el perfil i «El meu compte»
+function profileBody(st, mine) {
+  const since = new Date(st.since);
+  const list = (rows, past) => rows.length ? `<ul class="plist">${rows.map((x) => { const d = new Date(x.date); return `<li><a href="#sortida-${esc(x.slug)}"><span class="pdate">${d.getDate()} ${MSHORT[d.getMonth()]}${past && d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</span><span class="ptitle">${esc(x.title)}</span>${x.km ? `<span class="pkm">${GCTrack.fmtKm(Number(x.km))} km</span>` : ''}</a></li>`; }).join('')}</ul>` : `<p class="muted" style="margin:0">${past ? 'Encara no hi ha cap sortida feta.' : 'Cap sortida prevista.'}</p>`;
+  const provs = Object.entries(st.provinces || {}).sort((a, b) => b[1] - a[1]);
+  return `${medalsSection(st, since, provs, mine)}
+    <div class="pcols">
+      <section class="card"><h2>Properes sortides</h2>${list(st.upcoming || [], false)}</section>
+      <section class="card"><h2>Darreres sortides</h2>${list(st.recent || [], true)}</section>
+    </div>`;
+}
+
 async function profile(username, my) {
   if (!ME) {
     $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>Perfil</h1><p>Els perfils de la comunitat només es poden veure amb un compte.</p><button class="btn" id="aLogin">Entra</button></div></div>`;
@@ -1925,15 +1937,8 @@ async function profile(username, my) {
   if (my !== seq) return;
   if (!st) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquest perfil no existeix.</div></div>`; return; }
   document.title = `${st.username} | Sortides Gravel Catalunya`;
-  const since = new Date(st.since), mine = st.username === ME.username;
-  const list = (rows, past) => rows.length ? `<ul class="plist">${rows.map((x) => { const d = new Date(x.date); return `<li><a href="#sortida-${esc(x.slug)}"><span class="pdate">${d.getDate()} ${MSHORT[d.getMonth()]}${past && d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</span><span class="ptitle">${esc(x.title)}</span>${x.km ? `<span class="pkm">${GCTrack.fmtKm(Number(x.km))} km</span>` : ''}</a></li>`; }).join('')}</ul>` : `<p class="muted" style="margin:0">${past ? 'Encara no hi ha cap sortida feta.' : 'Cap sortida prevista.'}</p>`;
-  const provs = Object.entries(st.provinces || {}).sort((a, b) => b[1] - a[1]);
-  $('#app').innerHTML = `<div class="wrap">
-    ${medalsSection(st, since, provs, mine)}
-    <div class="pcols">
-      <section class="card"><h2>Properes sortides</h2>${list(st.upcoming || [], false)}</section>
-      <section class="card"><h2>Darreres sortides</h2>${list(st.recent || [], true)}</section>
-    </div></div>`;
+  const mine = st.username === ME.username;
+  $('#app').innerHTML = `<div class="wrap">${profileBody(st, mine)}</div>`;
   loadMedals(st.username, my);
 }
 
@@ -1981,7 +1986,7 @@ async function loadMedals(username, my) {
   $('#medals .mdl-num b').innerHTML = `${won} <small>de</small> ${MEDALS.length}`;
   $('#medals .mdl-ring .val').setAttribute('stroke-dasharray', `${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}`);
   $('#medals .mdl-ring text').textContent = `${pct}%`;
-  if ($('#mdlSum')) $('#mdlSum').textContent = `${won} de ${MEDALS.length} aconseguides`;
+  if ($('#mdlSum')) $('#mdlSum').textContent = ` · ${won} de ${MEDALS.length} medalles`;
   box.innerHTML = MEDALS.map((d) => {
     const m = byCode[d.code] || { progress: 0, goal: 1, earned: false };
     const prog = Math.min(Number(m.progress) || 0, Number(m.goal) || 1), goal = Number(m.goal) || 1;
@@ -2188,11 +2193,12 @@ async function account(my) {
     $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>El meu compte</h1><p>Entra per veure i gestionar el teu compte.</p><button class="btn" id="aLogin">Entra</button></div></div>`;
     $('#aLogin').addEventListener('click', () => openLogin()); return;
   }
-  const mineUnpub = await store.myUnpublished(ME.id).catch(() => []);
+  const [mineUnpub, myStats] = await Promise.all([store.myUnpublished(ME.id).catch(() => []), store.profileStats(ME.username).catch(() => null)]);
   if (my !== seq) return;
   $('#app').innerHTML = `<div class="wrap">
     <div class="pagehead"><h1>El meu compte</h1><p>Les teves dades a Gravel Catalunya.</p></div>
-    <details class="card fold mdl-fold" id="mdlFold"><summary><h2>🏅 Les meves medalles ${new Date().getFullYear()}</h2><span class="wx-hint" id="mdlSum">Mira com vas aquest any</span></summary><div class="fold-body">${medalsSection(null)}</div></details>
+    <details class="card fold mdl-fold" id="mdlFold"><summary><h2>🏅 El meu historial i medalles</h2><span class="wx-hint">${myStats ? `${fmtNum(myStats.done)} sortides · ${fmtNum(myStats.km)} km` : 'Les teves sortides i medalles'}<span id="mdlSum"></span></span></summary>
+      <div class="fold-body">${myStats ? profileBody(myStats, false) : medalsSection(null)}<p class="hint mdl-public">Les persones registrades veuen aquesta informació al teu <a href="#perfil-${esc(ME.username)}">perfil públic</a>.</p></div></details>
     ${mineUnpub.length ? `<section class="formcard myprop"><h2>Les meves propostes</h2><ul class="mod-list">${mineUnpub.map((r) => `<li class="mod-item ${r.reviewStatus}"><div class="mi-body"><a href="#sortida-${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
       <span>${r.reviewStatus === 'pending' ? 'Pendent de revisió per part de l’administració' : `No publicada${r.reviewNote ? ` · Motiu: ${esc(r.reviewNote)}` : ''} · edita-la i es tornarà a revisar`}</span></div>
       <div class="mi-acts"><a class="btn ghost small" href="#${r.reviewStatus === 'rejected' ? 'edita' : 'sortida'}-${esc(rideKey(r))}">${r.reviewStatus === 'rejected' ? 'Edita-la' : 'Mira-la'}</a></div></li>`).join('')}</ul></section>` : ''}
@@ -2213,11 +2219,6 @@ async function account(my) {
         <div class="prov-checks">${PROV.map((p) => `<label class="check"><input type="checkbox" name="nProv" value="${esc(p)}" ${(ME.notifyProvinces || []).includes(p) ? 'checked' : ''}>${p}</label>`).join('')}</div></fieldset>
       <div class="formactions"><button class="btn" type="submit" id="nSave">Desa els avisos</button></div>
     </form>
-    <section class="formcard">
-      <h2 class="section-title">El teu historial</h2>
-      <p class="muted" style="margin:0 0 16px">Les sortides que has fet, els quilòmetres acumulats i les que organitzes. Les persones registrades també el poden veure.</p>
-      <a class="btn ghost" href="#perfil-${esc(ME.username)}">Veure el meu perfil</a>
-    </section>
     <section class="formcard danger-zone">
       <h2 class="section-title">Esborra el compte</h2>
       <p>Si esborres el compte, se suprimeixen de manera definitiva el teu nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen, sense el teu nom, perquè l’administració les pugui reassignar. Aquesta acció no es pot desfer.</p>
