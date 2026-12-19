@@ -1425,3 +1425,21 @@ a:hover .mbadge{filter:brightness(1.05)}
 .mdl-fold .mdl-sec{margin:0}
 .mdl-fold:not([open]) #mdlSum{display:inline}
 details.mdl-fold[open] .wx-hint{display:inline}
+
+/* Perfil: capçalera unificada (persona + estadístiques + medalles) */
+.mdl-sec{margin-top:clamp(20px,3vw,32px)}
+.mdl-top{grid-template-columns:minmax(280px,400px) minmax(0,1fr);align-items:stretch}
+.mdl-who{gap:10px;padding:16px 18px}
+.mdl-who-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.mdl-who h1{margin:0;font:900 clamp(1.35rem,2.6vw,1.8rem)/1.1 var(--display);font-style:italic;text-transform:uppercase;letter-spacing:-.01em;overflow-wrap:anywhere}
+.mdl-acc{font-size:.8rem;font-weight:700}
+.mdl-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:2px}
+.mdl-stats div{display:flex;flex-direction:column;gap:2px;padding:8px 8px 7px;border-radius:12px;background:var(--surface-2)}
+.mdl-stats b{font:900 1.15rem/1 var(--display);font-style:italic;color:var(--brand-text)}
+.mdl-stats span{font-size:.68rem;line-height:1.2;color:var(--muted)}
+.mdl-prov{display:flex;flex-wrap:wrap;gap:5px}
+.mdl-prov span{font-size:.72rem;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.mdl-prov b{color:var(--ink)}
+.mdl-hero{align-content:center}
+@media (max-width:420px){.mdl-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mdl-prov b{font:800 .72rem/1 inherit;font-family:inherit;font-style:normal;color:var(--ink)}

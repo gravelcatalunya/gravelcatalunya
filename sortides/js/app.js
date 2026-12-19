@@ -1929,15 +1929,7 @@ async function profile(username, my) {
   const list = (rows, past) => rows.length ? `<ul class="plist">${rows.map((x) => { const d = new Date(x.date); return `<li><a href="#sortida-${esc(x.slug)}"><span class="pdate">${d.getDate()} ${MSHORT[d.getMonth()]}${past && d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''}</span><span class="ptitle">${esc(x.title)}</span>${x.km ? `<span class="pkm">${GCTrack.fmtKm(Number(x.km))} km</span>` : ''}</a></li>`; }).join('')}</ul>` : `<p class="muted" style="margin:0">${past ? 'Encara no hi ha cap sortida feta.' : 'Cap sortida prevista.'}</p>`;
   const provs = Object.entries(st.provinces || {}).sort((a, b) => b[1] - a[1]);
   $('#app').innerHTML = `<div class="wrap">
-    <div class="pagehead"><h1>${esc(st.username)}</h1><p>A la comunitat des ${deMonth(since.getMonth())} de ${since.getFullYear()}.${mine ? ' <a href="#compte">El meu compte</a>' : ''}</p></div>
-    <div class="stats">
-      <div><b>${fmtNum(st.done)}</b>sortides fetes</div>
-      <div><b>${fmtNum(st.km)}</b>quilòmetres</div>
-      <div><b>${fmtNum(st.up)}</b>metres de desnivell</div>
-      <div><b>${fmtNum(st.organized)}</b>sortides organitzades</div>
-    </div>
-    ${provs.length ? `<div class="pprov">${provs.map(([p, n]) => `<span class="tagl">${esc(p)} <b>${n}</b></span>`).join('')}</div>` : ''}
-    ${medalsSection(st, since)}
+    ${medalsSection(st, since, provs, mine)}
     <div class="pcols">
       <section class="card"><h2>Properes sortides</h2>${list(st.upcoming || [], false)}</section>
       <section class="card"><h2>Darreres sortides</h2>${list(st.recent || [], true)}</section>
@@ -1946,10 +1938,20 @@ async function profile(username, my) {
 }
 
 // Secció de medalles (perfil i «El meu compte»). Sense «st» no surt la targeta amb el nom.
-const medalsSection = (st, since) => `
+const medalsSection = (st, since, provs = [], mine = false) => `
     <section class="mdl-sec" id="medals" aria-labelledby="mdlH">
       <div class="mdl-top${st ? '' : ' solo'}">
-        ${st ? `<div class="mdl-who"><b>${esc(st.username)}</b><span class="mdl-chip">🚵 A la comunitat des de ${since.getFullYear()}</span><span class="mdl-sub">${fmtNum(st.done)} sortides · ${fmtNum(st.km)} km</span></div>` : ''}
+        ${st ? `<div class="mdl-who">
+          <div class="mdl-who-h"><h1>${esc(st.username)}</h1>${mine ? '<a href="#compte" class="mdl-acc">El meu compte</a>' : ''}</div>
+          <span class="mdl-chip">🚵 A la comunitat des ${deMonth(since.getMonth())} de ${since.getFullYear()}</span>
+          <div class="mdl-stats">
+            <div><b>${fmtNum(st.done)}</b><span>sortides fetes</span></div>
+            <div><b>${fmtNum(st.km)}</b><span>quilòmetres</span></div>
+            <div><b>${fmtNum(st.up)}</b><span>m de desnivell</span></div>
+            <div><b>${fmtNum(st.organized)}</b><span>organitzades</span></div>
+          </div>
+          ${provs.length ? `<div class="mdl-prov">${provs.map(([p, n]) => `<span>${esc(p)} <b>${n}</b></span>`).join('')}</div>` : ''}
+        </div>` : ''}
         <div class="mdl-hero"><h2 id="mdlH">Medalles ${new Date().getFullYear()}</h2>
           <div class="mdl-score"><div class="mdl-num"><b>–</b><span>aconseguides</span></div>
             <svg class="mdl-ring" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" class="trk"/><circle cx="32" cy="32" r="27" class="val" stroke-dasharray="0 170"/><text x="32" y="37" text-anchor="middle">0%</text></svg></div>
@@ -1962,7 +1964,12 @@ async function loadMedals(username, my) {
   const box = $('#medals .mdl-grid'); if (!box) return;
   const on = await medalsEnabled();
   if (my !== seq || !$('#medals')) return;
-  if (!on && !isAdmin()) { ($('#mdlFold') || $('#medals')).remove(); return; }
+  if (!on && !isAdmin()) {
+    // Medalles desactivades: al perfil només es queda la targeta de la persona
+    if ($('#medals .mdl-who')) { $('#medals .mdl-hero')?.remove(); $('#medals .mdl-grid')?.remove(); $('#medals .mdl-top').classList.add('solo'); }
+    else ($('#mdlFold') || $('#medals')).remove();
+    return;
+  }
   if (!on) $('#mdlH').insertAdjacentHTML('beforeend', ' <span class="mdl-off">Ocultes per a tothom</span>');
   let data;
   try { data = store.userMedals ? await store.userMedals(username) : null; } catch (e) { data = null; }
