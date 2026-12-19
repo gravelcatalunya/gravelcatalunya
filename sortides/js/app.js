@@ -1730,7 +1730,7 @@ function logText(e) {
     case 'shop_add': return `ha afegit l’establiment <b>${esc(e.label)}</b> a Avantatges`;
     case 'shop_edit': return `ha editat l’establiment <b>${esc(e.label)}</b>`;
     case 'shop_delete': return `ha esborrat l’establiment <b>${esc(e.label)}</b>`;
-    case 'medal_set': { const md = MEDALS.find((x) => x.code === d.code); return `${d.state === 'grant' ? 'ha concedit' : d.state === 'revoke' ? 'ha retirat' : 'ha tornat al càlcul automàtic'} la medalla <b>${esc(md ? md.name : d.code)}</b> ${d.year ? `(${esc(String(d.year))}) ` : ''}a ${user()}`; }
+    case 'medal_set': { const md = MEDALS.find((x) => x.code === d.code); if (d.state === 'adjust') return `ha canviat el comptador de la medalla <b>${esc(md ? md.name : d.code)}</b> ${d.year ? `(${esc(String(d.year))}) ` : ''}de ${fmtNum(d.from)} a ${fmtNum(d.to)} a ${user()}`; return `${d.state === 'grant' ? 'ha concedit' : d.state === 'revoke' ? 'ha retirat' : 'ha tornat al càlcul automàtic'} la medalla <b>${esc(md ? md.name : d.code)}</b> ${d.year ? `(${esc(String(d.year))}) ` : ''}a ${user()}`; }
     case 'export': return e.kind === 'ride' ? `ha descarregat la llista de persones inscrites de ${ride()}` : (e.label === 'usuaris' ? 'ha descarregat la llista de persones registrades' : 'ha descarregat les estadístiques');
     default: return esc(e.action);
   }
@@ -1782,7 +1782,7 @@ async function admMedals(my, box) {
         <p>${on ? 'Cada persona veu les seves medalles i les de la resta als perfils.' : 'Ningú no les veu. Només l’administració les continua veient als perfils, marcades com a ocultes. No es perd cap dada: en tornar-les a activar, tot torna a sortir tal com estava.'}</p></div></div>
       <button type="button" class="btn ${on ? 'ghost danger' : ''}" id="mdlToggle">${on ? '🙈 Oculta les medalles' : '👁️ Mostra les medalles'}</button>
       <ul class="mdl-list">${MEDALS.map((d) => `<li><span aria-hidden="true">${d.icon}</span><div><b>${esc(d.name)}</b><span>${esc(d.how)}</span></div></li>`).join('')}</ul>
-      <p class="hint">Per concedir o retirar una medalla a una persona concreta, obre el seu perfil: sota cada medalla hi ha un selector només per a l’administració.</p>
+      <p class="hint">Per concedir o retirar una medalla a una persona concreta, o corregir-ne el comptador (per exemple, de 3 a 4 sortides), obre el seu perfil: sota cada medalla hi ha les opcions només per a l’administració.</p>
     </div>`;
   $('#mdlToggle').addEventListener('click', async (e) => {
     await busy(e.currentTarget, async () => {
@@ -1968,9 +1968,23 @@ async function loadMedals(username, my) {
         ${m.earned ? '<span class="mdl-ok">✓ Aconseguida</span>' : `<span class="mdl-bar" role="img" aria-label="${fmtNum(prog)} de ${fmtNum(goal)} ${unit}"><i style="width:${(prog / goal * 100).toFixed(0)}%"></i></span><span class="mdl-prog">${fmtNum(prog)} / ${fmtNum(goal)} ${unit}</span>`}
         <p>${esc(d.how)}</p>
         ${isAdmin() ? `<label class="mdl-adm"><span>Administració:</span><select data-mdl="${d.code}" aria-label="Correcció manual de la medalla ${esc(d.name)}">
-          <option value="auto"${!m.override ? ' selected' : ''}>Automàtica</option><option value="grant"${m.override === 'grant' ? ' selected' : ''}>Concedida a mà</option><option value="revoke"${m.override === 'revoke' ? ' selected' : ''}>Retirada a mà</option></select></label>` : ''}
+          <option value="auto"${!m.override ? ' selected' : ''}>Automàtica</option><option value="grant"${m.override === 'grant' ? ' selected' : ''}>Concedida a mà</option><option value="revoke"${m.override === 'revoke' ? ' selected' : ''}>Retirada a mà</option></select></label>
+          <label class="mdl-adm"><span>Comptador:</span><input type="number" inputmode="numeric" min="0" max="100000" step="1" value="${Number(m.progress) || 0}" data-mdladj="${d.code}" aria-label="Comptador de la medalla ${esc(d.name)}"><span>${unit}</span>${m.adjust ? `<em title="Calculat automàticament: ${fmtNum(m.base)}">${m.adjust > 0 ? '+' : ''}${fmtNum(m.adjust)} a mà</em>` : ''}</label>` : ''}
       </div></div>`;
   }).join('') + '<p class="hint mdl-foot">Compten les sortides socials que ja s’han fet (no les d’Avantatges) i on la persona hi va anar. Les sortides organitzades compten si hi va anar almenys una altra persona.</p>';
+  $$('[data-mdladj]', box).forEach((inp) => {
+    const before = inp.value;
+    const save = async () => {
+      const v = Math.round(Number(inp.value));
+      if (inp.value === '' || !Number.isFinite(v) || v < 0 || v > 100000) { inp.value = before; toast('Escriu un número entre 0 i 100.000.'); return; }
+      if (String(v) === before) return;
+      inp.disabled = true;
+      try { await store.adjustMedal(username, data.year, inp.dataset.mdladj, v); toast('Comptador actualitzat.'); loadMedals(username, my); }
+      catch (err) { toast(errText(err)); inp.disabled = false; inp.value = before; }
+    };
+    inp.addEventListener('change', save);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } });
+  });
   $$('[data-mdl]', box).forEach((sel) => sel.addEventListener('change', async () => {
     sel.disabled = true;
     try { await store.setMedal(username, data.year, sel.dataset.mdl, sel.value); toast('Medalla actualitzada.'); loadMedals(username, my); }

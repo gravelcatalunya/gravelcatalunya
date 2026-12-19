@@ -307,17 +307,31 @@ window.createDemoStore = function () {
       const vals = { debutant: [part.length, 1], rodador: [part.length, 5], pioner: [org, 1], guia: [org, 5], tracador: [org, 10], referent: [org, 15],
         bikepacker: [part.filter((r) => r.endDate).length, 1], rodamon: [prov, 4], volta: [km, 1000] };
       S.medalOv = S.medalOv || {};
-      return wait({ year: y, medals: Object.entries(vals).map(([code, [progress, goal]]) => {
-        const o = S.medalOv[`${u.id}|${y}|${code}`];
-        return { code, progress, goal, earned: o ? o === 'grant' : progress >= goal, override: isAdmin() ? o || null : null };
+      return wait({ year: y, medals: Object.entries(vals).map(([code, [base, goal]]) => {
+        let o = S.medalOv[`${u.id}|${y}|${code}`]; if (typeof o === 'string') o = { state: o, adjust: 0 };
+        const adj = o?.adjust || 0, progress = Math.max(0, base + adj), st = o?.state === 'grant' || o?.state === 'revoke' ? o.state : null;
+        const m = { code, progress, goal, earned: st ? st === 'grant' : progress >= goal };
+        return isAdmin() ? { ...m, override: st, adjust: adj, base } : m;
       }) });
     },
     async setMedal(username, year, code, state) {
       if (!isAdmin()) deny('No permès.');
       const u = S.users.find((x) => x.username === username); if (!u) deny('Aquest perfil no existeix');
       S.medalOv = S.medalOv || {}; const k = `${u.id}|${year}|${code}`;
-      if (state === 'auto') delete S.medalOv[k]; else S.medalOv[k] = state;
+      let o = S.medalOv[k]; if (typeof o === 'string') o = { state: o, adjust: 0 };
+      o = { adjust: 0, ...(o || {}), state };
+      if (o.state === 'auto' && !o.adjust) delete S.medalOv[k]; else S.medalOv[k] = o;
       logAdd('medal_set', 'medal', u.id, u.username, { year, code, state }); save(); return wait();
+    },
+    async adjustMedal(username, year, code, progress) {
+      if (!isAdmin()) deny('No permès.');
+      const u = S.users.find((x) => x.username === username); if (!u) deny('Aquest perfil no existeix');
+      const cur = (await this.userMedals(username, year)).medals.find((m) => m.code === code); if (!cur) deny('medalla no vàlida');
+      S.medalOv = S.medalOv || {}; const k = `${u.id}|${year}|${code}`;
+      let o = S.medalOv[k]; if (typeof o === 'string') o = { state: o, adjust: 0 };
+      o = { state: 'auto', ...(o || {}), adjust: progress - cur.base };
+      if (o.state === 'auto' && !o.adjust) delete S.medalOv[k]; else S.medalOv[k] = o;
+      logAdd('medal_set', 'medal', u.id, u.username, { year, code, state: 'adjust', from: cur.progress, to: progress }); save(); return wait();
     },
     async setAbsent(rideId, userId, absent) {
       const me = active(), r = S.rides.find((x) => x.id === rideId);

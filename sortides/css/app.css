@@ -1333,3 +1333,6 @@ details.fold[open] .fold-body{margin-top:14px}
 .mbadge i{font-style:normal;font-size:1rem;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;filter:drop-shadow(0 1px 0 rgba(255,255,255,.5))}
 .mbadge b{font:900 .8rem/1 var(--display);letter-spacing:.02em}
 a:hover .mbadge{filter:brightness(1.05)}
+.mdl-adm input[type=number]{width:84px;font-size:.8rem;padding:4px 8px;border-radius:8px;min-height:0}
+.mdl-adm em{white-space:nowrap;font-style:normal;font-weight:700;font-size:.7rem;color:#7A5200;background:#FFF3C4;padding:2px 6px;border-radius:999px}
+.mdl-adm{flex-wrap:wrap}

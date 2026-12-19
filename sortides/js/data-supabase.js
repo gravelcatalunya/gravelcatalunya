@@ -180,6 +180,7 @@ window.createSupabaseStore = function (cfg) {
     async adminStats(period = '12m') { return ok(await sb.rpc('admin_stats', { period })); },
     // Medalles de l'any (calculades a la base de dades) i correccions manuals de l'administració
     async userMedals(username, year = null) { return ok(await sb.rpc('user_medals', { p_username: username, p_year: year })); },
+    async adjustMedal(username, year, code, progress) { ok(await sb.rpc('medal_adjust', { p_username: username, p_year: year, p_code: code, p_progress: progress })); },
     async setMedal(username, year, code, state, note = null) { ok(await sb.rpc('medal_set', { p_username: username, p_year: year, p_code: code, p_state: state, p_note: note })); },
     // Assistència: només qui organitza o l'administració, i un cop començada la sortida (ho comprova la base de dades)
     async setAbsent(rideId, userId, absent) {
