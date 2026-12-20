@@ -1435,6 +1435,7 @@ const ADM_ICONS = {
   anul: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   historial: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
   estat: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  difusio: '<path d="M3 10.5v3a1.5 1.5 0 0 0 1.5 1.5H7l6 4V5L7 9H4.5A1.5 1.5 0 0 0 3 10.5Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
   medalles: '<circle cx="12" cy="15" r="5.5"/><path d="M8.5 3.5 10.5 9.8M15.5 3.5 13.5 9.8M8 3.5h8"/><path d="m12 12.6.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>',
   missatges: '<path d="M3.5 6.5h17v11h-17z"/><path d="M3.5 7l8.5 6.5L20.5 7"/>',
   cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
@@ -1491,6 +1492,7 @@ async function admin(my, sec = '') {
         ${app('sortides', 'Sortides', '#administracio-sortides', { n: social, title: `${social} sortides socials previstes` })}
         ${app('colaboracions', 'Avantatges', '#avantatges', { n: collabs, title: `${collabs} esdeveniment${collabs === 1 ? '' : 's'} amb avantatges previst${collabs === 1 ? '' : 's'}` })}
         ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
+        ${app('difusio', 'Difusió', '#administracio-difusio', { title: 'Imatges per publicar a Instagram' })}
       </nav>
       <p class="adm-legend"><span class="lg"><span class="adm-badge alert" aria-hidden="true">!</span>feina pendent</span><span class="lg"><span class="adm-badge" aria-hidden="true">#</span>total de cada apartat</span></p>
     </section></div>`;
@@ -2100,7 +2102,312 @@ async function admStatus(my, box) {
   });
 }
 
-const ADM_SECS = { moderacio: admModeration, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, missatges: admMessages, medalles: admMedals, estat: admStatus };
+/* ---------------- Difusió: imatges per a Instagram ----------------
+   Publicació 3:4 (1080 × 1440) o història 9:16 (1080 × 1920), amb l'estil de l'app.
+   Tot es dibuixa al navegador: no es puja res enlloc fins que la persona la publica. */
+const PROMO_FMT = { post: { w: 1080, h: 1440, label: 'Publicació', sub: '3:4 · 1080 × 1440' }, story: { w: 1080, h: 1920, label: 'Història', sub: '9:16 · 1080 × 1920' } };
+const PROMO_THEMES = {
+  fosc: { name: 'Fosc', bg: '#14161D', bg2: '#232736', ink: '#FFFFFF', muted: '#A6ADBC', hi: '#2EE6D6', card: 'rgba(255,255,255,.07)', cardLine: 'rgba(255,255,255,.12)', pill: '#00BAAD', pillInk: '#0F1B1B', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-white', off: 'rgba(255,255,255,.18)' },
+  turquesa: { name: 'Turquesa', bg: '#00BAAD', bg2: '#00968B', ink: '#0F1B1B', muted: 'rgba(15,27,27,.72)', hi: '#0F1B1B', card: 'rgba(255,255,255,.24)', cardLine: 'rgba(15,27,27,.12)', pill: '#14161D', pillInk: '#FFFFFF', cta: '#14161D', ctaInk: '#FFFFFF', topo: '--svg-ink', off: 'rgba(15,27,27,.2)' },
+  clar: { name: 'Clar', bg: '#F4F6F7', bg2: '#FFFFFF', ink: '#14161D', muted: '#596170', hi: '#00857B', card: '#FFFFFF', cardLine: '#DDE3E7', pill: '#14161D', pillInk: '#FFFFFF', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-ink', off: '#DDE3E7' },
+};
+const PROMO_LEVC = ['#2E9E5B', '#2B76C0', '#D9970F', '#CF4A22', '#14161D'];
+let promo = { kind: 'sortida', id: '', fmt: 'post', theme: 'fosc', zoom: 100, px: 50, py: 50, noPhoto: false, upload: null, showStats: true, showLevel: true, f: {} };
+const promoImgCache = new Map();
+function promoLoadImg(src, cors = true) {
+  if (!src) return Promise.resolve(null);
+  if (promoImgCache.has(src)) return promoImgCache.get(src);
+  const p = new Promise((res) => {
+    const im = new Image();
+    if (cors && /^https?:/.test(src)) im.crossOrigin = 'anonymous';
+    im.onload = () => res(im); im.onerror = () => res(null);
+    im.src = src;
+  });
+  promoImgCache.set(src, p);
+  return p;
+}
+const promoCssImg = (v) => { const m = /url\("?(data:image\/svg\+xml[^")]+)"?\)/.exec(getComputedStyle(document.documentElement).getPropertyValue(v)); return m ? m[1] : ''; };
+async function promoLogo() {
+  const im = await promoLoadImg($('#logo')?.src || 'https://www.gravelcatalunya.com/img/logo.png');
+  if (im) return im;
+  const svg = $('#brand svg.badge');   // insígnia de reserva (la mateixa de la capçalera)
+  if (!svg) return null;
+  const s = new XMLSerializer().serializeToString(svg).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" ');
+  return promoLoadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s), false);
+}
+function promoDefaults(kind, x) {
+  if (!x) return { pill: '', title: '', when: '', place: '', hi: '', cta: '', url: 'gravelcatalunya.com/sortides' };
+  if (kind === 'establiment') {
+    return { pill: 'Nou establiment', title: x.name || '', when: '', place: [x.town, x.province].filter(Boolean).filter((t, i, l) => l.indexOf(t) === i).join(' · '),
+      hi: x.benefit || '', cta: 'Codi de descompte a l’app', url: 'gravelcatalunya.com/sortides' };
+  }
+  const d = new Date(x.date);
+  const when = x.endDate ? rangeLong(x) : `${WDL[d.getDay()]} ${d.getDate()} ${deMonth(d.getMonth())} · ${hour(d)} h`;
+  return { pill: kind === 'esdeveniment' ? 'Nou esdeveniment' : 'Nova sortida', title: x.title || '', when: when.charAt(0).toUpperCase() + when.slice(1),
+    place: [x.start, x.province].filter(Boolean).filter((t, i, l) => l.indexOf(t) === i).join(' · '), hi: '',
+    cta: kind === 'esdeveniment' ? 'Tota la informació a l’app' : 'Inscriu-t’hi a l’app', url: 'gravelcatalunya.com/sortides' };
+}
+// Parteix el text en línies que caben a l'amplada; redueix la mida fins que hi cap en «max» línies
+function promoFit(x, text, font, w, size, min, max) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  for (let s = size; s >= min; s -= 2) {
+    x.font = font(s);
+    const lines = []; let cur = '';
+    for (const wd of words) {
+      const t = cur ? `${cur} ${wd}` : wd;
+      if (x.measureText(t).width <= w || !cur) cur = t; else { lines.push(cur); cur = wd; }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length <= max && lines.every((l) => x.measureText(l).width <= w)) return { lines, size: s };
+    if (s - 2 < min) {   // no hi cap: es talla amb punts suspensius
+      const keep = lines.slice(0, max);
+      while (keep.length && x.measureText(keep[keep.length - 1] + '…').width > w) keep[keep.length - 1] = keep[keep.length - 1].slice(0, -1);
+      if (lines.length > max && keep.length) keep[keep.length - 1] += '…';
+      return { lines: keep, size: s };
+    }
+  }
+  return { lines: [], size: min };
+}
+function promoCover(x, im, X, Y, W, H, zoom, px, py) {
+  const k = Math.max(W / im.width, H / im.height) * zoom, w = im.width * k, h = im.height * k;
+  x.drawImage(im, X + (W - w) * px, Y + (H - h) * py, w, h);
+}
+async function drawPromo(cv, item) {
+  const F = PROMO_FMT[promo.fmt], T = PROMO_THEMES[promo.theme], W = F.w, H = F.h, f = promo.f;
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  const story = promo.fmt === 'story', P = 64, CW = W - 2 * P;
+  const D = (s) => `italic 900 ${s}px Montserrat, "Arial Black", sans-serif`, B = (wt, s) => `${wt} ${s}px "Plus Jakarta Sans", system-ui, sans-serif`;
+  const [logo, topo, photo] = await Promise.all([promoLogo(), promoLoadImg(promoCssImg(T.topo), false),
+    promo.noPhoto ? null : promoLoadImg(promo.upload || safeImg(item?.image), !promo.upload)]);
+  // Fons amb corbes de nivell
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, T.bg2); g.addColorStop(1, T.bg);
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (topo) { x.save(); promoCover(x, topo, 0, 0, W, H, 1.25, 0.5, 0.3); x.globalAlpha = 0.6; promoCover(x, topo, 0, 0, W, H, 2.1, 0.2, 0.8); x.restore(); }
+  const top = story ? 230 : 64, bottom = H - (story ? 280 : 64);
+  // Capçalera: logo i etiqueta
+  const LH = 128;
+  if (logo) { const k = LH / logo.height; x.drawImage(logo, P, top, logo.width * k, LH); }
+  if (f.pill) {
+    x.font = B(800, 30); const t = f.pill.toUpperCase(), tw = x.measureText(t).width + 30 * 0.12 * t.length;
+    const pw = tw + 60, ph = 64, pxx = W - P - pw, pyy = top + (LH - ph) / 2;
+    x.fillStyle = T.pill; x.beginPath(); x.roundRect(pxx, pyy, pw, ph, 32); x.fill();
+    x.fillStyle = T.pillInk; x.textBaseline = 'middle'; x.letterSpacing = '3.6px'; x.fillText(t, pxx + 30, pyy + ph / 2 + 1); x.letterSpacing = '0px';
+  }
+  // Mesura del text de sota la foto
+  let title = promoFit(x, (f.title || '').toUpperCase(), D, CW, story ? 104 : 96, 48, 3);
+  const kind = promo.kind, isShop = kind === 'establiment';
+  const stats = [];
+  if (!isShop && promo.showStats && item) {
+    if (item.km) stats.push(['Distància', `${GCTrack.fmtKm(item.km)} km`]);
+    if (item.up) stats.push(['Desnivell', `${Number(item.up).toLocaleString('ca')} m`]);
+  }
+  const showLevel = !isShop && promo.showLevel && item && item.level != null;
+  if (showLevel) stats.push(['Nivell', LEV[item.level] || '', item.level]);
+  let hiFit = f.hi ? promoFit(x, f.hi, (s) => B(800, s), CW - 80, 52, 34, 3) : null;
+  const ctaH = 150, gap = 34, photoY = top + LH + 44, ctaY = bottom - ctaH, minPhoto = story ? 480 : 300;
+  const contentOf = () => title.lines.length * title.size * 1.02 + 8 + (f.when ? 58 : 0) + (f.place ? 50 : 0) + (stats.length ? 26 + 150 : 0) + (hiFit ? 26 + hiFit.lines.length * hiFit.size * 1.18 + 64 : 0);
+  const room = () => ctaY - gap - 52 - photoY - contentOf();
+  // Si no hi cap tot: primer s'encongeix la foto (fins al mínim), després el títol i, si cal, el text destacat
+  for (let ts = title.size; room() < minPhoto && ts > 48; ts -= 6) title = promoFit(x, (f.title || '').toUpperCase(), D, CW, ts - 6, 48, 3);
+  for (let hs = hiFit ? hiFit.size : 0; hiFit && room() < minPhoto && hs > 28; hs -= 4) hiFit = promoFit(x, f.hi, (s) => B(800, s), CW - 80, hs - 4, 28, 2);
+  const titleH = title.lines.length * title.size * 1.02;
+  const photoH = Math.max(Math.min(room(), story ? 900 : 640), story ? 360 : 220);
+  // Foto
+  x.save(); x.beginPath(); x.roundRect(P, photoY, CW, photoH, 44); x.clip();
+  if (photo) promoCover(x, photo, P, photoY, CW, photoH, promo.zoom / 100, promo.px / 100, promo.py / 100);
+  else { const gg = x.createLinearGradient(P, photoY, P + CW, photoY + photoH); gg.addColorStop(0, '#2EE6D6'); gg.addColorStop(1, '#00968B'); x.fillStyle = gg; x.fillRect(P, photoY, CW, photoH); const ti = await promoLoadImg(promoCssImg('--svg-ink'), false); if (ti) { promoCover(x, ti, P, photoY, CW, photoH, 1.6, 0.5, 0.5); promoCover(x, ti, P, photoY, CW, photoH, 2.4, 0.1, 0.9); } }
+  const sh = x.createLinearGradient(0, photoY + photoH * 0.55, 0, photoY + photoH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
+  x.fillStyle = sh; x.fillRect(P, photoY, CW, photoH);
+  x.restore();
+  // Data destacada sobre la foto (sortides i esdeveniments)
+  if (!isShop && item) {
+    const d = new Date(item.date), e = item.endDate ? endDay(item) : null;
+    const big = e ? `${d.getDate()}–${e.getDate()}` : String(d.getDate());
+    const small = e && e.getMonth() !== d.getMonth() ? `${MSHORT[d.getMonth()]}–${MSHORT[e.getMonth()]}` : MSHORT[d.getMonth()];
+    x.font = D(e ? 64 : 84); const bw = Math.max(160, x.measureText(big).width + 56);
+    const cx0 = P + 28, cy0 = photoY + 28, ch = 180;
+    x.fillStyle = 'rgba(20,22,29,.92)'; x.beginPath(); x.roundRect(cx0, cy0, bw, ch, 30); x.fill();
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#9AA3B2'; x.font = B(800, 24); x.letterSpacing = '3px';
+    x.fillText((e ? 'DE' : WDL[d.getDay()].slice(0, 3)).toUpperCase(), cx0 + bw / 2, cy0 + 44); x.letterSpacing = '0px';
+    x.fillStyle = '#2EE6D6'; x.font = D(e ? 64 : 84); x.fillText(big, cx0 + bw / 2, cy0 + 126);
+    x.fillStyle = '#FFFFFF'; x.font = B(800, 26); x.letterSpacing = '3px'; x.fillText(small.toUpperCase(), cx0 + bw / 2, cy0 + 164); x.letterSpacing = '0px'; x.textAlign = 'left';
+  }
+  // Textos
+  let y = photoY + photoH + 52;
+  x.fillStyle = T.ink; x.textBaseline = 'alphabetic'; x.font = D(title.size);
+  title.lines.forEach((l, i) => x.fillText(l, P, y + title.size * 0.84 + i * title.size * 1.02));
+  y += titleH + 8;
+  if (f.when) { x.fillStyle = T.hi; x.font = B(800, 38); x.fillText(promoFit(x, f.when, (s) => B(800, s), CW, 38, 26, 1).lines[0] || '', P, y + 38); y += 58; }
+  if (f.place) { x.fillStyle = T.muted; x.font = B(600, 32); x.fillText(promoFit(x, f.place, (s) => B(600, s), CW, 32, 24, 1).lines[0] || '', P, y + 32); y += 50; }
+  if (stats.length) {
+    y += 26; const n = stats.length, gw = 20, bw = (CW - gw * (n - 1)) / n, bh = 150;
+    stats.forEach(([lab, val, lvl], i) => {
+      const bx = P + i * (bw + gw);
+      x.fillStyle = T.card; x.beginPath(); x.roundRect(bx, y, bw, bh, 28); x.fill();
+      x.strokeStyle = T.cardLine; x.lineWidth = 2; x.stroke();
+      x.fillStyle = T.muted; x.font = B(800, 22); x.letterSpacing = '3px'; x.fillText(lab.toUpperCase(), bx + 28, y + 50); x.letterSpacing = '0px';
+      let vx = bx + 28;
+      if (lvl != null) {
+        for (let k = 0; k < 5; k++) { x.fillStyle = k <= lvl ? (lvl === 4 && promo.theme === 'fosc' ? '#F1F3F6' : PROMO_LEVC[lvl]) : T.off; x.beginPath(); x.roundRect(vx + k * 15, y + 82, 10, 38, 3); x.fill(); }
+        vx += 5 * 15 + 14;
+      }
+      x.fillStyle = T.ink; const vf = promoFit(x, val, (s) => B(800, s), bx + bw - 24 - vx, 46, 24, 1);
+      x.font = B(800, vf.size); x.fillText(vf.lines[0] || '', vx, y + 116);
+    });
+    y += 150;
+  }
+  if (hiFit) {
+    y += 26; const hh = hiFit.lines.length * hiFit.size * 1.18 + 64;
+    x.fillStyle = T.card; x.beginPath(); x.roundRect(P, y, CW, hh, 32); x.fill(); x.strokeStyle = T.hi; x.lineWidth = 4; x.stroke();
+    x.fillStyle = T.ink; x.font = B(800, hiFit.size);
+    hiFit.lines.forEach((l, i) => x.fillText(l, P + 40, y + 32 + hiFit.size * 0.92 + i * hiFit.size * 1.18));
+  }
+  // Crida a l'acció
+  if (f.cta || f.url) {
+    x.fillStyle = T.cta; x.beginPath(); x.roundRect(P, ctaY, CW, ctaH, 40); x.fill();
+    x.fillStyle = T.ctaInk;
+    const c1 = promoFit(x, (f.cta || '').toUpperCase(), D, CW - 100, 50, 30, 1);
+    if (f.cta) { x.font = D(c1.size); x.fillText(c1.lines[0] || '', P + 50, ctaY + (f.url ? 70 : 92)); }
+    if (f.url) { x.font = B(700, 32); x.globalAlpha = 0.85; x.fillText(promoFit(x, f.url, (s) => B(700, s), CW - 100, 32, 22, 1).lines[0] || '', P + 50, ctaY + (f.cta ? 118 : 88)); x.globalAlpha = 1; }
+  }
+}
+async function admPromo(my, box) {
+  const [rides, shops] = await Promise.all([store.adminRides().catch(() => []), store.listShops(true).catch(() => [])]);
+  if (my !== seq) return;
+  const now = Date.now() - 864e5;
+  const listOf = (kind) => {
+    if (kind === 'establiment') return shops.filter((x) => x.active !== false).map((x) => ({ id: x.id, label: x.name, x }));
+    const l = rides.filter((r) => !r.hidden && !!r.collab === (kind === 'esdeveniment'));
+    const up = l.filter((r) => new Date(r.endDate || r.date) >= now).sort((a, b) => new Date(a.date) - new Date(b.date));
+    const past = l.filter((r) => new Date(r.endDate || r.date) < now).slice(0, 30);
+    const lab = (r) => `${new Date(r.date).toLocaleDateString('ca', { day: '2-digit', month: '2-digit' })} · ${r.title}${r.cancelled ? ' (anul·lada)' : ''}`;
+    return [...up.map((r) => ({ id: r.id, label: lab(r), x: r, grp: 'Properes' })), ...past.map((r) => ({ id: r.id, label: lab(r), x: r, grp: 'Anteriors' }))];
+  };
+  const KINDS = [['sortida', 'Sortida'], ['esdeveniment', 'Esdeveniment'], ['establiment', 'Establiment']];
+  box.innerHTML = `${admHead('Difusió', 'Imatges per publicar a Instagram amb l’estil de Gravel Catalunya. Tria què vols difondre, ajusta-ho i descarrega-la en PNG.')}
+    <div class="promo">
+      <div class="promo-ctl">
+        <div class="promo-row"><span class="promo-lab">Què vols difondre</span><div class="chips" role="group" aria-label="Tipus">${KINDS.map(([k, l]) => `<button type="button" class="chip" data-pkind="${k}" aria-pressed="${promo.kind === k}">${l}</button>`).join('')}</div></div>
+        <label class="promo-row"><span class="promo-lab">Quina</span><select id="pItem"></select></label>
+        <div class="promo-row"><span class="promo-lab">Format</span><div class="promo-fmts" role="group" aria-label="Format">${Object.entries(PROMO_FMT).map(([k, v]) => `<button type="button" class="promo-fmt" data-pfmt="${k}" aria-pressed="${promo.fmt === k}"><i class="${k}" aria-hidden="true"></i><b>${v.label}</b><span>${v.sub}</span></button>`).join('')}</div></div>
+        <div class="promo-row"><span class="promo-lab">Colors</span><div class="promo-themes" role="group" aria-label="Colors">${Object.entries(PROMO_THEMES).map(([k, v]) => `<button type="button" class="promo-theme" data-ptheme="${k}" aria-pressed="${promo.theme === k}" style="--a:${v.bg};--b:${v.cta}"><i aria-hidden="true"></i>${v.name}</button>`).join('')}</div></div>
+        <details class="promo-fold" open><summary>Textos</summary>
+          <label class="promo-row"><span class="promo-lab">Etiqueta</span><input id="pf-pill" maxlength="28"></label>
+          <label class="promo-row"><span class="promo-lab">Títol</span><textarea id="pf-title" rows="2" maxlength="90"></textarea></label>
+          <label class="promo-row" data-pnoshop><span class="promo-lab">Data</span><input id="pf-when" maxlength="70"></label>
+          <label class="promo-row"><span class="promo-lab">Lloc</span><input id="pf-place" maxlength="70"></label>
+          <label class="promo-row"><span class="promo-lab" id="pf-hi-lab">Text destacat (opcional)</span><textarea id="pf-hi" rows="2" maxlength="110" placeholder="Per exemple: Places limitades · Ritme tranquil"></textarea></label>
+          <label class="promo-row"><span class="promo-lab">Crida</span><input id="pf-cta" maxlength="40"></label>
+          <label class="promo-row"><span class="promo-lab">Adreça</span><input id="pf-url" maxlength="50"></label>
+          <div class="promo-row promo-checks" data-pnoshop><label><input type="checkbox" id="pShowStats"> Distància i desnivell</label><label><input type="checkbox" id="pShowLevel"> Nivell</label></div>
+          <button type="button" class="textlink" id="pReset">Torna als textos originals</button>
+        </details>
+        <details class="promo-fold" open><summary>Foto</summary>
+          <label class="promo-row"><span class="promo-lab">Zoom <output id="pZoomO"></output></span><input type="range" id="pZoom" min="100" max="300" step="5"></label>
+          <label class="promo-row"><span class="promo-lab">Posició horitzontal</span><input type="range" id="pPx" min="0" max="100"></label>
+          <label class="promo-row"><span class="promo-lab">Posició vertical</span><input type="range" id="pPy" min="0" max="100"></label>
+          <div class="promo-row promo-photo-btns">
+            <label class="btn ghost small promo-up">Puja una altra foto<input type="file" id="pUpload" accept="image/jpeg,image/png,image/webp" hidden></label>
+            <button type="button" class="btn ghost small" id="pOrig" hidden>Torna a la foto original</button>
+            <label class="promo-checks"><input type="checkbox" id="pNoPhoto"> Sense foto</label>
+          </div>
+          <p class="hint">La foto que pugis només es fa servir per a aquesta imatge: no es desa enlloc.</p>
+        </details>
+      </div>
+      <div class="promo-view">
+        <div class="promo-canvas ${promo.fmt}"><canvas id="pCanvas" role="img" aria-label="Vista prèvia de la imatge"></canvas></div>
+        <p class="promo-warn" id="pWarn" hidden></p>
+        <div class="promo-actions"><button type="button" class="btn" id="pDown">Descarrega PNG</button><button type="button" class="btn ghost" id="pShare" hidden>Comparteix</button></div>
+        <p class="hint" id="pSize"></p>
+      </div>
+    </div>`;
+  const cv = $('#pCanvas');
+  let items = [], item = null, rt = 0, ticket = 0;
+  const fields = ['pill', 'title', 'when', 'place', 'hi', 'cta', 'url'];
+  const paintFields = () => {
+    fields.forEach((k) => { $(`#pf-${k}`).value = promo.f[k] || ''; });
+    $('#pShowStats').checked = promo.showStats; $('#pShowLevel').checked = promo.showLevel;
+    $('#pZoom').value = promo.zoom; $('#pPx').value = promo.px; $('#pPy').value = promo.py; $('#pZoomO').textContent = `${promo.zoom} %`;
+    $('#pNoPhoto').checked = promo.noPhoto; $('#pOrig').hidden = !promo.upload;
+    $$('[data-pnoshop]', box).forEach((el) => { el.hidden = promo.kind === 'establiment'; });
+    $('#pf-hi-lab').textContent = promo.kind === 'establiment' ? 'Avantatge' : 'Text destacat (opcional)';
+  };
+  const render = () => {
+    cancelAnimationFrame(rt);
+    rt = requestAnimationFrame(async () => {
+      const t = ++ticket;
+      const off = document.createElement('canvas');
+      await drawPromo(off, item);
+      if (t !== ticket || !cv.isConnected) return;
+      cv.width = off.width; cv.height = off.height; cv.getContext('2d').drawImage(off, 0, 0);
+      $('.promo-canvas', box).className = `promo-canvas ${promo.fmt}`;
+      $('#pSize').textContent = `${PROMO_FMT[promo.fmt].label} · ${off.width} × ${off.height} px · PNG`;
+      let tainted = false; try { cv.getContext('2d').getImageData(0, 0, 1, 1); } catch (e) { tainted = true; }
+      $('#pWarn').hidden = !tainted;
+      if (tainted) $('#pWarn').textContent = 'Aquesta foto no es pot fer servir per descarregar la imatge. Puja-la des del teu dispositiu o tria «Sense foto».';
+      $('#pDown').disabled = tainted;
+    });
+  };
+  const pick = (id, reset = true) => {
+    item = (items.find((o) => o.id === id) || items[0] || {}).x || null;
+    promo.id = item?.id || '';
+    if (reset) { promo.f = promoDefaults(promo.kind, item); promo.zoom = 100; promo.px = 50; promo.py = 50; promo.upload = null; promo.noPhoto = false; }
+    paintFields(); render();
+  };
+  const fillItems = (keep) => {
+    items = listOf(promo.kind);
+    const sel = $('#pItem');
+    if (!items.length) { sel.innerHTML = '<option value="">No n’hi ha cap</option>'; sel.disabled = true; }
+    else {
+      sel.disabled = false;
+      const grps = [...new Set(items.map((o) => o.grp || ''))];
+      sel.innerHTML = grps.map((gname) => { const opts = items.filter((o) => (o.grp || '') === gname).map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join(''); return gname ? `<optgroup label="${esc(gname)}">${opts}</optgroup>` : opts; }).join('');
+      if (keep && items.some((o) => o.id === promo.id)) sel.value = promo.id;
+    }
+    pick(sel.value, !(keep && items.some((o) => o.id === promo.id) && Object.keys(promo.f).length));
+  };
+  box.onclick = (e) => {
+    const k = e.target.closest('[data-pkind]'); if (k) { promo.kind = k.dataset.pkind; $$('[data-pkind]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === k))); fillItems(false); return; }
+    const fm = e.target.closest('[data-pfmt]'); if (fm) { promo.fmt = fm.dataset.pfmt; $$('[data-pfmt]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === fm))); render(); return; }
+    const th = e.target.closest('[data-ptheme]'); if (th) { promo.theme = th.dataset.ptheme; $$('[data-ptheme]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === th))); render(); }
+ };
+  $('#pItem').addEventListener('change', (e) => pick(e.target.value));
+  fields.forEach((k) => $(`#pf-${k}`).addEventListener('input', (e) => { promo.f[k] = e.target.value; render(); }));
+  $('#pShowStats').addEventListener('change', (e) => { promo.showStats = e.target.checked; render(); });
+  $('#pShowLevel').addEventListener('change', (e) => { promo.showLevel = e.target.checked; render(); });
+  $('#pZoom').addEventListener('input', (e) => { promo.zoom = Number(e.target.value); $('#pZoomO').textContent = `${promo.zoom} %`; render(); });
+  $('#pPx').addEventListener('input', (e) => { promo.px = Number(e.target.value); render(); });
+  $('#pPy').addEventListener('input', (e) => { promo.py = Number(e.target.value); render(); });
+  $('#pNoPhoto').addEventListener('change', (e) => { promo.noPhoto = e.target.checked; render(); });
+  $('#pReset').addEventListener('click', () => { promo.f = promoDefaults(promo.kind, item); paintFields(); render(); });
+  $('#pUpload').addEventListener('change', (e) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 15 * 1024 * 1024) { toast('Tria una imatge JPG, PNG o WebP de menys de 15 MB.'); return; }
+    if (promo.upload) URL.revokeObjectURL(promo.upload);
+    promo.upload = URL.createObjectURL(file); promo.noPhoto = false; promo.zoom = 100; promo.px = 50; promo.py = 50; paintFields(); render();
+  });
+  $('#pOrig').addEventListener('click', () => { if (promo.upload) URL.revokeObjectURL(promo.upload); promo.upload = null; paintFields(); render(); });
+  const fileName = () => `gravel-catalunya-${promo.kind}-${String(item?.slug || item?.name || 'difusio').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50)}-${promo.fmt === 'story' ? 'historia' : 'publicacio'}.png`;
+  const blob = () => new Promise((res, rej) => { try { cv.toBlob((b) => (b ? res(b) : rej(new Error('png'))), 'image/png'); } catch (e) { rej(e); } });
+  $('#pDown').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { const b = await blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = fileName(); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Imatge descarregada.'); }
+    catch (err) { toast('No s’ha pogut generar la imatge. Prova-ho amb una altra foto o sense foto.'); }
+  }));
+  if (navigator.canShare && navigator.canShare({ files: [new File([new Blob([''], { type: 'image/png' })], 'x.png', { type: 'image/png' })] })) {
+    $('#pShare').hidden = false;
+    $('#pShare').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+      try { const b = await blob(); await navigator.share({ files: [new File([b], fileName(), { type: 'image/png' })] }); }
+      catch (err) { if (err?.name !== 'AbortError') toast('No s’ha pogut compartir. Descarrega-la i publica-la des de la galeria.'); }
+    }));
+  }
+  try { await Promise.all([document.fonts.load('italic 900 80px Montserrat'), document.fonts.load('800 40px "Plus Jakarta Sans"'), document.fonts.load('600 30px "Plus Jakarta Sans"')]); } catch (e) { /* tipografies de reserva */ }
+  if (my !== seq) return;
+  fillItems(true);
+}
+
+const ADM_SECS = { moderacio: admModeration, difusio: admPromo, sortides: admRides, usuaris: admUsers, estadistiques: admStatsPage, filtre: admWords, historial: admHistory, missatges: admMessages, medalles: admMedals, estat: admStatus };
 
 /* ---------------- Perfil ---------------- */
 const fmtNum = (n, d = 0) => Number(n || 0).toLocaleString('ca', { maximumFractionDigits: d });

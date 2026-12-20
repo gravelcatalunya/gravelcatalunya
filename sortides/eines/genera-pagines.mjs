@@ -2,6 +2,8 @@
 // de l’app) amb les etiquetes que llegeixen WhatsApp, Telegram i les xarxes per
 // mostrar la vista prèvia (títol, data i imatge). GitHub Pages la serveix també
 // sense «.html»: /sortides/sortida-06-02-27. La pàgina redirigeix a la fitxa de l’app.
+// S’esborren soles les pàgines de sortides esborrades, amagades o pendents, i les de sortides
+// que ja han acabat (l’endemà; es pot canviar amb PAGES_KEEP_DAYS al workflow).
 // Ús: node eines/genera-pagines.mjs <carpeta de l’app>
 import { readFile, writeFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,15 +15,22 @@ const URL_ = process.env.SUPABASE_URL || pick('SUPABASE_URL');
 const KEY = process.env.SUPABASE_ANON_KEY || pick('SUPABASE_ANON_KEY');
 if (!URL_ || !KEY) { console.log('config.js no té les claus de Supabase: no es genera res.'); process.exit(0); }
 
-const since = new Date(Date.now() - 365 * 864e5).toISOString();
+// Quants dies es conserva la pàgina d'una sortida un cop acabada (PAGES_KEEP_DAYS; per defecte 1: l'endemà s'esborra)
+const KEEP_DAYS = Math.max(0, Math.min(365, Number(process.env.PAGES_KEEP_DAYS ?? 1) || 0));
+const since = new Date(Date.now() - (KEEP_DAYS + 40) * 864e5).toISOString();   // marge per a les de diversos dies
 const res = await fetch(`${URL_}/rest/v1/rides?select=slug,slug_aliases,end_day,title,date,start_place,province,distance_km,elevation_gain,difficulty,image_path,cancelled,description&date=gte.${since}&order=date.desc&limit=2000`, {
   headers: { apikey: KEY, Authorization: KEY.startsWith('eyJ') ? `Bearer ${KEY}` : undefined },
 });
 if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
-const rides = await res.json();
+const all = await res.json();
+if (!Array.isArray(all)) throw new Error('Resposta inesperada de Supabase: no s’esborra res');
+// Només les sortides que encara no han acabat (o que han acabat fa menys de KEEP_DAYS dies)
+const limit = Date.now() - KEEP_DAYS * 864e5;
+const ends = (r) => (r.end_day ? new Date(`${r.end_day}T23:59:59+01:00`) : new Date(new Date(r.date).getTime() + 12 * 36e5)).getTime();
+const rides = all.filter((r) => ends(r) >= limit);
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const LEV = ['Fàcil', 'Moderat', 'Difícil', 'Molt difícil', 'Sols experts/es'];
+const LEV = ['Fàcil', 'Moderat', 'Difícil', 'Molt difícil', 'Només experts/es'];
 const fmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', weekday: 'long', day: 'numeric', month: 'long' });
 const hourFmt = new Intl.DateTimeFormat('ca', { timeZone: 'Europe/Madrid', hour: 'numeric', minute: '2-digit' });
@@ -75,5 +84,6 @@ for (const r of rides) {
 }
 // Només s’esborren les pàgines de sortides que ja no existeixen (cap altre fitxer de l’app)
 const PAGE = /^sortida-[a-z0-9-]{1,100}\.html$/;
-for (const f of await readdir(dir)) if (PAGE.test(f) && !keep.has(f)) await unlink(join(dir, f));
-console.log(`Pàgines generades: ${keep.size}`);
+const removed = [];
+for (const f of await readdir(dir)) if (PAGE.test(f) && !keep.has(f)) { await unlink(join(dir, f)); removed.push(f); }
+console.log(`Pàgines actuals: ${keep.size} · esborrades: ${removed.length}${removed.length ? ` (${removed.join(', ')})` : ''}`);
