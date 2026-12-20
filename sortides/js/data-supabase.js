@@ -142,10 +142,11 @@ window.createSupabaseStore = function (cfg) {
             // Si encara no s'ha executat la migració de les respostes, es llegeixen sense
             .then((res) => (res.error?.code === '42703' ? sb.from('comments').select('id,body,created_at,edited_at,user_id,profile:profiles!comments_user_id_fkey(username)').eq('ride_id', r.id).order('created_at') : res)),
           // Avantatges: la base de dades només els torna a persones registrades amb el compte actiu
-          sb.from('ride_perks').select('title,partner,note,items').eq('ride_id', r.id).maybeSingle(),
+          sb.from('ride_perks').select('title,partner,note,items,starts_at,ends_at').eq('ride_id', r.id).maybeSingle()
+            .then((res) => (res.error?.code === '42703' ? sb.from('ride_perks').select('title,partner,note,items').eq('ride_id', r.id).maybeSingle() : res)),
         ]);
         const p = pk.error ? null : pk.data;
-        if (p) ride.perks = { title: p.title, partner: p.partner || '', note: p.note || '', items: Array.isArray(p.items) ? p.items : [] };
+        if (p) ride.perks = { title: p.title, partner: p.partner || '', note: p.note || '', items: Array.isArray(p.items) ? p.items : [], startsAt: p.starts_at || null, endsAt: p.ends_at || null };
         ride.participants = ok(s).map((x) => ({ id: x.user_id, name: x.profile?.username || '', absent: !!x.absent }));
         // Sense la columna de respostes (migració pendent) no s'ofereix el botó de respondre
         ride.noReplies = !!(c.data && c.data.length && !('parent_id' in c.data[0]));
@@ -238,7 +239,8 @@ window.createSupabaseStore = function (cfg) {
     // Avantatges (només administració). perks = null els desactiva.
     async savePerks(rideId, perks) {
       if (!perks) { ok(await sb.from('ride_perks').delete().eq('ride_id', rideId).select('ride_id')); return; }
-      ok(await sb.from('ride_perks').upsert({ ride_id: rideId, title: perks.title, partner: perks.partner || null, note: perks.note || null, items: perks.items }).select('ride_id').single());
+      ok(await sb.from('ride_perks').upsert({ ride_id: rideId, title: perks.title, partner: perks.partner || null, note: perks.note || null, items: perks.items,
+        ...(perks.startsAt || perks.endsAt || perks.hadWindow ? { starts_at: perks.startsAt || null, ends_at: perks.endsAt || null } : {}) }).select('ride_id').single());
     },
     async setCollab(id, collab) {
       const r = ok(await sb.from('rides').update({ is_collab: !!collab }).eq('id', id).select('is_collab').single());
@@ -293,18 +295,22 @@ window.createSupabaseStore = function (cfg) {
     // ---------- Establiments (Avantatges) ----------
     // La fitxa és pública; el codi només el retorna la base de dades a persones registrades
     async listShops(withCodes = false) {
-      const rows = ok(await sb.from('shops').select('id,name,benefit,description,town,province,address,web,image_path,active,sort').order('sort').order('name'));
+      const base = 'id,name,benefit,description,town,province,address,web,image_path,active,sort';
+      let res = await sb.from('shops').select(base + ',starts_at,ends_at').order('sort').order('name');
+      if (res.error?.code === '42703') res = await sb.from('shops').select(base).order('sort').order('name');   // falta la migració de la programació
+      const rows = ok(res);
       let codes = {};
       if (withCodes) {
         const c = await sb.from('shop_codes').select('shop_id,code,how');
         if (!c.error) (c.data || []).forEach((x) => { codes[x.shop_id] = { code: x.code, how: x.how }; });
       }
       return rows.map((x) => ({ id: x.id, name: x.name, benefit: x.benefit, description: x.description, town: x.town, province: x.province, address: x.address,
-        web: x.web || '', imagePath: x.image_path || '', image: imgUrl(x.image_path), active: x.active, code: codes[x.id]?.code || '', how: codes[x.id]?.how || '' }));
+        web: x.web || '', imagePath: x.image_path || '', image: imgUrl(x.image_path), active: x.active, startsAt: x.starts_at || null, endsAt: x.ends_at || null, code: codes[x.id]?.code || '', how: codes[x.id]?.how || '' }));
     },
     async saveShop(d, id) {
       const row = { name: d.name, benefit: d.benefit, description: d.description, town: d.town, province: d.province, address: d.address,
-        web: d.web || null, image_path: d.imagePath || null, active: d.active, sort: d.sort || 0 };
+        web: d.web || null, image_path: d.imagePath || null, active: d.active, sort: d.sort || 0,
+        ...(d.startsAt || d.endsAt || d.hadWindow ? { starts_at: d.startsAt || null, ends_at: d.endsAt || null } : {}) };
       const saved = id ? ok(await sb.from('shops').update(row).eq('id', id).select('id').single()) : ok(await sb.from('shops').insert(row).select('id').single());
       ok(await sb.from('shop_codes').upsert({ shop_id: saved.id, code: d.code || '', how: d.how || '' }));
       return saved.id;

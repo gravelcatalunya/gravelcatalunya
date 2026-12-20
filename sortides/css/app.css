@@ -1493,3 +1493,13 @@ details.mdl-fold > summary h2{text-transform:uppercase}
   .cta span{padding:8px 11px}
 }
 @media (max-width:350px){ .brand .word{display:none} }
+
+/* Avantatges programats */
+.win-set{border:1px dashed var(--line);border-radius:14px;padding:12px 14px 4px;margin:0 0 14px}
+.win-set legend{font-weight:700;font-size:.85rem;padding:0 6px}
+.win-set .hint{margin:0 0 8px}
+.wchip{display:inline-block;margin:0 0 8px;font-size:.74rem;font-weight:700;padding:4px 10px;border-radius:999px;line-height:1.3}
+.wchip.soon{background:#FFF3C4;color:#7A5200}
+.wchip.ended{background:var(--surface-2);color:var(--muted)}
+.wchip.live{background:var(--brand-soft);color:var(--brand-text)}
+.perks .wchip{display:table;margin:6px 0 8px}

@@ -148,8 +148,8 @@ window.createDemoStore = function () {
   ];
   // Establiments d'exemple (Avantatges)
   if (!S.shops) S.shops = [
-    { id: 's1', name: 'Pedals de Vic', benefit: '10% de descompte en recanvis i accessoris', description: 'Taller i botiga de bicicletes al centre de Vic. Revisions de gravel i bikepacking, i lloguer de bosses.', town: 'Vic', province: 'Barcelona', address: 'Carrer de la Riera, 12', web: 'https://www.gravelcatalunya.com', image: '', imagePath: '', active: true, code: 'GRAVELCAT10', how: 'Ensenya el codi a la botiga o fes-lo servir a la botiga en línia.' },
-    { id: 's2', name: 'Cafè del Camí', benefit: 'Cafè i entrepà per 6 €', description: 'Parada ciclista amb terrassa i aparcament de bicis just al costat de la Via Verda del Carrilet.', town: 'Girona', province: 'Girona', address: 'Plaça de l’Estació, 3', web: '', image: '', imagePath: '', active: true, code: '', how: 'Obre el teu perfil a l’app i ensenya’l a la barra: amb això n’hi ha prou.' },
+    { id: 's1', announced: true, name: 'Pedals de Vic', benefit: '10% de descompte en recanvis i accessoris', description: 'Taller i botiga de bicicletes al centre de Vic. Revisions de gravel i bikepacking, i lloguer de bosses.', town: 'Vic', province: 'Barcelona', address: 'Carrer de la Riera, 12', web: 'https://www.gravelcatalunya.com', image: '', imagePath: '', active: true, code: 'GRAVELCAT10', how: 'Ensenya el codi a la botiga o fes-lo servir a la botiga en línia.' },
+    { id: 's2', announced: true, name: 'Cafè del Camí', benefit: 'Cafè i entrepà per 6 €', description: 'Parada ciclista amb terrassa i aparcament de bicis just al costat de la Via Verda del Carrilet.', town: 'Girona', province: 'Girona', address: 'Plaça de l’Estació, 3', web: '', image: '', imagePath: '', active: true, code: '', how: 'Obre el teu perfil a l’app i ensenya’l a la barra: amb això n’hi ha prou.' },
   ];
   const logAdd = (action, kind, targetId, label, detail = {}) => {
     const u = active(); if (!u || u.role !== 'admin') return;
@@ -162,6 +162,8 @@ window.createDemoStore = function () {
     S.notifs = S.notifs.filter((x) => Date.now() - new Date(x.at) < 60 * 864e5).slice(0, 500);
   };
   const isAdmin = () => active()?.role === 'admin';
+  // Període de publicació dels avantatges (programats)
+  const liveWin = (x) => (!x.startsAt || new Date(x.startsAt) <= new Date()) && (!x.endsAt || new Date(x.endsAt) > new Date());
   // Notificacions d'exemple per a la demo
   if (!S.notifs) {
     S.notifs = []; let id = 0; const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
@@ -197,7 +199,7 @@ window.createDemoStore = function () {
     surface: r.surface || null, surfaceState: r.trackData ? (r.surface ? 'done' : 'pending') : 'none',
     km: r.trackData ? Math.round([r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.km || 0), 0) * 10) / 10 : null,
     up: r.trackData ? [r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.up || 0), 0) : null,
-    hasPerks: !!r.perks, collab: !!r.collab,
+    hasPerks: !!r.perks && liveWin(r.perks), collab: !!r.collab,
     reviewStatus: r.reviewStatus || 'published', reviewNote: r.reviewNote || '', hidden: !!r.hidden,
   });
 
@@ -278,7 +280,7 @@ window.createDemoStore = function () {
           const m = await this.userMedals(u.username); ride.medalCounts[id] = m ? m.medals.filter((x) => x.earned).length : 0;
         }));
       }
-      ride.perks = active() && r.perks ? JSON.parse(JSON.stringify(r.perks)) : null;
+      ride.perks = r.perks && (isAdmin() || (active() && liveWin(r.perks))) ? JSON.parse(JSON.stringify(r.perks)) : null;
       return wait(ride);
     },
     async uploadImage(blob) {
@@ -523,14 +525,14 @@ window.createDemoStore = function () {
     async setSetting(key, value) { if (!isAdmin()) deny('Només l’administració pot canviar-ho.'); S.settings = { ...(S.settings || {}), [key]: value }; save(); return wait(); },
     async listShops(withCodes = false) {
       const me = active(), canCode = withCodes && (me || isAdmin());
-      return wait(S.shops.filter((x) => x.active || isAdmin()).map((x) => ({ ...x, code: canCode ? x.code : '', how: canCode ? x.how : '' })));
+      return wait(S.shops.filter((x) => (x.active && liveWin(x)) || isAdmin()).map((x) => ({ ...x, code: canCode ? x.code : '', how: canCode ? x.how : '' })));
     },
     async saveShop(d, id) {
       if (!isAdmin()) deny('Només l’administració pot gestionar els establiments.');
       let x = id && S.shops.find((y) => y.id === id);
       if (!x) { x = { id: uid() }; S.shops.push(x); }
       Object.assign(x, { ...d, image: d.imagePath || '' });
-      if (!id && x.active !== false) notifPush(S.users.map((u) => u.id), { kind: 'new_shop', title: x.name, link: '#avantatges', info: { benefit: x.benefit || '' } });
+      if (!x.announced && x.active !== false && liveWin(x)) { x.announced = true; notifPush(S.users.map((u) => u.id), { kind: 'new_shop', title: x.name, link: '#avantatges', info: { benefit: x.benefit || '' } }); }
       logAdd(id ? 'shop_edit' : 'shop_add', 'shop', x.id, x.name); save(); return wait(x.id);
     },
     async deleteShop(id) {

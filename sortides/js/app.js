@@ -2604,6 +2604,25 @@ async function loadShops(my) {
     }
   });
 }
+// Programació dels avantatges: visible des de / fins a (data i hora locals)
+const fromLocalInput = (v) => { if (!v) return null; const d = new Date(v); return isNaN(d) ? undefined : d.toISOString(); };
+function winState(x) {
+  const now = Date.now(), a = x.startsAt ? new Date(x.startsAt).getTime() : null, b = x.endsAt ? new Date(x.endsAt).getTime() : null;
+  if (a && a > now) return { k: 'soon', html: `<span class="wchip soon">⏳ Programat: es publicarà el ${esc(longDate(x.startsAt))}</span>` };
+  if (b && b <= now) return { k: 'ended', html: `<span class="wchip ended">⌛ Retirat automàticament el ${esc(longDate(x.endsAt))}</span>` };
+  return { k: 'live', html: b ? `<span class="wchip live">🗓️ Vàlid fins al ${esc(longDate(x.endsAt))}</span>` : '' };
+}
+const winFields = (pre, v) => `<fieldset class="win-set"><legend>📅 Programació (opcional)</legend>
+  <div class="row2"><div class="field"><label for="${pre}From">Es publica el</label><input type="datetime-local" id="${pre}From" value="${v.startsAt ? esc(toLocalInput(new Date(v.startsAt))) : ''}"></div>
+  <div class="field"><label for="${pre}To">Es retira el</label><input type="datetime-local" id="${pre}To" value="${v.endsAt ? esc(toLocalInput(new Date(v.endsAt))) : ''}"></div></div>
+  <p class="hint">Deixa-ho en blanc per publicar-ho ara mateix i sense data de final. Fora d’aquest període només ho veu l’administració.</p></fieldset>`;
+const readWin = (pre) => {
+  const a = fromLocalInput($(`#${pre}From`).value), b = fromLocalInput($(`#${pre}To`).value);
+  if (a === undefined || b === undefined) return { err: 'Revisa les dates de la programació.' };
+  if (a && b && new Date(b) <= new Date(a)) return { err: 'La data de retirada ha de ser posterior a la de publicació.' };
+  if (b && new Date(b) <= new Date() && !a) return { err: 'La data de retirada ja ha passat.' };
+  return { startsAt: a, endsAt: b };
+};
 function shopCard(x) {
   const place = [x.town, x.province].filter(Boolean).filter((t, i, l) => l.indexOf(t) === i).join(' · ');
   const web = safeUrl(x.web);
@@ -2618,10 +2637,10 @@ function shopCard(x) {
   } else {
     codeBox = '<div class="shop-lock"><span>🔒 El codi només el veuen les persones registrades.</span><button type="button" class="btn small" data-shoplogin>Entra o registra’t</button></div>';
   }
-  return `<article class="shop${x.active ? '' : ' is-off'}">
+  return `<article class="shop${x.active && winState(x).k === 'live' ? '' : ' is-off'}">
     <div class="shop-pic">${x.image ? `<img src="${esc(safeImg(x.image))}" alt="" loading="lazy" decoding="async">` : `<span class="shop-ini" aria-hidden="true">${ini}</span>`}</div>
     <div class="shop-body">
-      ${x.active ? '' : '<span class="st blocked">Amagat</span>'}
+      ${x.active ? '' : '<span class="st blocked">Amagat</span>'}${(() => { const w = winState(x); return w.k === 'live' || isAdmin() ? w.html : ''; })()}
       <h3>${esc(x.name)}</h3>
       ${place ? `<p class="shop-place">📍 ${esc(place)}</p>` : ''}
       <p class="shop-benefit">🎁 ${esc(x.benefit)}</p>
@@ -2651,6 +2670,7 @@ function openShopForm(x) {
       <div class="field"><label>Imatge o logotip (opcional)</label>
         <div class="shop-imgrow"><span class="shop-pic sm" id="shImgPrev">${v.image ? `<img src="${esc(safeImg(v.image))}" alt="">` : '<span class="shop-ini">?</span>'}</span>
         <label class="btn ghost small filebtn">Tria una imatge<input type="file" id="shImg" accept="image/*" hidden></label></div></div>
+      ${winFields('sh', v)}
       <label class="check"><input type="checkbox" id="shOn" ${v.active ? 'checked' : ''}><span>Visible a l’apartat Avantatges</span></label>
       <p class="err" id="lErr" hidden></p>
       <div class="row" style="justify-content:flex-end"><button class="btn" type="submit">${x ? 'Desa els canvis' : 'Afegeix l’establiment'}</button></div>
@@ -2668,6 +2688,8 @@ function openShopForm(x) {
     if (d.name.length < 2) { showLErr('Escriu el nom de l’establiment.'); $('#shN').focus(); return; }
     if (d.benefit.length < 2) { showLErr('Explica breument quin avantatge hi ha.'); $('#shB').focus(); return; }
     if (d.web && !safeUrl(d.web)) { showLErr('La web ha de començar per https://'); $('#shW').focus(); return; }
+    const w = readWin('sh'); if (w.err) { showLErr(w.err); return; }
+    Object.assign(d, { startsAt: w.startsAt, endsAt: w.endsAt, hadWindow: !!(v.startsAt || v.endsAt) });
     busy(e.submitter, async () => {
       try {
         let uploaded = null;
@@ -2698,7 +2720,8 @@ function perksHTML(r) {
       if (it.kind === 'link') { const u = safeUrl(it.value); return u ? `<a class="btn block" href="${esc(u)}" target="_blank" rel="noopener sponsored">${esc(it.label)}</a>` : ''; }
       return `<div class="perk"><span class="perk-l">${esc(it.label)}</span><p>${esc(it.value)}</p></div>`;
     }).join('');
-    return `<div class="card perks"><span class="perk-flag">Només per a la comunitat</span><h2>${esc(p.title)}</h2>
+    const w = winState(p);
+    return `<div class="card perks${w.k === 'live' ? '' : ' off'}"><span class="perk-flag">Només per a la comunitat</span>${w.html}<h2>${esc(p.title)}</h2>
       ${p.partner ? `<p class="perk-by">Amb la col·laboració de <b>${esc(p.partner)}</b></p>` : ''}
       <div class="perk-list">${items}</div>${p.note ? `<p class="perk-note">${esc(p.note)}</p>` : ''}
       ${isAdmin() ? '<button type="button" class="btn ghost small" id="editPerks">Edita els avantatges</button>' : ''}</div>`;
@@ -2725,6 +2748,7 @@ function openPerks(r) {
       ${field('pkTitle', 'Títol de l’apartat', 'text', 'maxlength="80"')}
       ${field('pkPartner', 'Empresa o entitat col·laboradora (opcional)', 'text', 'maxlength="80"')}
       <div class="field"><label for="pkNote">Condicions o nota (opcional)</label><textarea id="pkNote" maxlength="600" style="min-height:80px" placeholder="Vàlid fins al…, un sol ús per persona…"></textarea></div>
+      ${winFields('pk', p)}
       <h3 class="pk-h">Elements</h3>
       <div id="pkRows"></div>
       <button type="button" class="btn ghost small" id="pkAdd">+ Afegeix un element</button>
@@ -2762,8 +2786,9 @@ function openPerks(r) {
       if (!it.label || !it.value) return showLErr('Cada element necessita un nom i un valor.');
       if (it.kind === 'link' && !/^https:\/\/[^\s<>"]+$/.test(it.value)) return showLErr(`L’enllaç «${it.label}» ha de començar per https://`);
     }
+    const w = readWin('pk'); if (w.err) return showLErr(w.err);
     busy(e.submitter, async () => {
-      try { await store.savePerks(r.id, { title, partner, note, items: list }); dlg.close(); toast('Avantatges desats.'); route(true); }
+      try { await store.savePerks(r.id, { title, partner, note, items: list, startsAt: w.startsAt, endsAt: w.endsAt, hadWindow: !!(p.startsAt || p.endsAt) }); dlg.close(); toast(w.startsAt && new Date(w.startsAt) > new Date() ? 'Avantatges programats.' : 'Avantatges desats.'); route(true); }
       catch (err) { showLErr(errText(err)); }
     });
   });
