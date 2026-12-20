@@ -11,8 +11,12 @@ const PROV = ['Barcelona', 'Tarragona', 'Lleida', 'Girona', 'Fora de Catalunya']
 // Icona 🏅 amb el nombre de medalles de l'any al costat d'un nom (només si en té alguna)
 const medalBadge = (r, id) => { const n = r?.medalCounts?.[id]; return n ? `<span class="mbadge" title="${n} medall${n === 1 ? 'a' : 'es'} el ${new Date().getFullYear()}" aria-label="${n} medall${n === 1 ? 'a' : 'es'}"><i aria-hidden="true">🏅</i><b>${n}</b></span>` : ''; };
 // Medalles: l'administració les pot desactivar per a tothom (app_settings, clau «medals»)
+// Previsió meteorològica: es pot desactivar per a sortides socials i per a esdeveniments (administració)
+const weatherOn = async (collab) => { try { const v = await store.getSetting('weather'); return !(v && v[collab ? 'events' : 'rides'] === false); } catch (e) { return true; } };
 const medalsEnabled = async () => { try { const v = await store.getSetting('medals'); return !(v && v.enabled === false); } catch (e) { return true; } };
 // Medalles anuals (es calculen a la base de dades; aquí només hi ha els textos)
+const EYE = '<svg class="ico-eye" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>';
+const EYE_OFF = '<svg class="ico-eye" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 3l18 18M10.6 5.6A10.6 10.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17.6 17.6 0 0 1-3.2 4M6.6 6.7C3.7 8.5 2 12 2 12s3.6 6.5 10 6.5c1.7 0 3.2-.4 4.5-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MEDALS = [
   { code: 'debutant', icon: '🌱', name: 'Debutant', how: 'Participa en la teva primera sortida social de l’any.', unit: ['sortida', 'sortides'] },
   { code: 'rodador', icon: '🚴', name: 'Rodador/a', how: 'Participa en cinc sortides socials durant l’any.', unit: ['sortida', 'sortides'] },
@@ -238,7 +242,7 @@ function renderHeader() {
   $('#nav').innerHTML = html; $('#menu').innerHTML = html;
   $('#bar').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
   $('#who').innerHTML = ME
-    ? `<button type="button" class="bell" id="bellBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Notificacions" title="Notificacions"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9.5a6 6 0 1 1 12 0c0 4.2 1.6 6 2.4 6.8.3.3.1.7-.3.7H3.9c-.4 0-.6-.4-.3-.7C4.4 15.5 6 13.7 6 9.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button><a class="bell" id="msgBtn" href="#missatges" aria-label="Missatges" title="Missatges" ${h === 'missatges' ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m4 7.5 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></a><span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
+    ? `<a class="bell" id="msgBtn" href="#missatges" aria-label="Missatges" title="Missatges" ${h === 'missatges' ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m4 7.5 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></a><button type="button" class="bell" id="bellBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Notificacions" title="Notificacions"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9.5a6 6 0 1 1 12 0c0 4.2 1.6 6 2.4 6.8.3.3.1.7-.3.7H3.9c-.4 0-.6-.4-.3-.7C4.4 15.5 6 13.7 6 9.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button><span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
     : `<button class="cta" id="loginBtn"><span>Entra</span></button>`;
   $('#logout')?.addEventListener('click', async () => { await store.signOut(); ME = null; toast('Has sortit del compte.'); route(); });
   $('#loginBtn')?.addEventListener('click', () => openLogin());
@@ -574,7 +578,7 @@ async function home(my, collab = false) {
   if (collab) { try { av = { ...av, ...(await store.getSetting('avantatges') || {}) }; } catch (e) { /* per defecte, tots dos visibles */ } }
   if (my !== seq) return;
   const showEv = !collab || av.events !== false || isAdmin(), showSh = collab && (av.shops !== false || isAdmin());
-  const avBar = (k, label) => (collab && isAdmin() ? `<div class="avbar${av[k] === false ? ' off' : ''}"><span><b>Bloc ${label}</b> · ${av[k] === false ? '🙈 Ocult: només el veu l’administració' : '👁️ Visible per a tothom'}</span>
+  const avBar = (k, label) => (collab && isAdmin() ? `<div class="avbar${av[k] === false ? ' off' : ''}"><span><b>Bloc ${label}</b> · ${av[k] === false ? `${EYE_OFF} Ocult: només el veu l’administració` : `${EYE} Visible per a tothom`}</span>
       <button type="button" class="btn ${av[k] === false ? '' : 'ghost '}small" data-avtoggle="${k}">${av[k] === false ? 'Mostra el bloc' : 'Amaga el bloc'}</button></div>` : '');
   // Els esdeveniments amb avantatges van al seu apartat; la portada només mostra les sortides socials
   rides = rides.filter((r) => !!r.collab === collab);
@@ -641,6 +645,8 @@ async function home(my, collab = false) {
 /* ---------------- Fitxa ---------------- */
 async function detail(id, my) {
   const r = await store.getRide(id, !!ME);
+  if (my !== seq) return;
+  const wxOn = r ? await weatherOn(r.collab) : true;
   if (my !== seq) return;
   if (!r) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta sortida no existeix o s’ha esborrat. <a href="#inici">Torna al calendari</a></div></div>`; return; }
   prettify(r, my);
@@ -725,7 +731,8 @@ async function detail(id, my) {
         </div>
       </aside>
       <div class="dmain">
-        ${open && !r.cancelled ? '<details class="card wx" id="wxCard"><summary><h2>Previsió meteorològica</h2><span class="wx-hint">Mostra el temps previst per al dia i l’hora de sortida</span></summary><div id="wxBody"><p class="muted">Carregant la previsió…</p></div></details>' : ''}
+        ${open && !r.cancelled && !wxOn && isAdmin() ? `<p class="card wx-off">${EYE_OFF} La previsió meteorològica està desactivada per ${r.collab ? 'als esdeveniments' : 'a les sortides socials'}. Només ho veu l’administració. <a href="#administracio-sortides">Canvia-ho</a></p>` : ''}
+        ${open && !r.cancelled && wxOn ? '<details class="card wx" id="wxCard"><summary><h2>Previsió meteorològica</h2><span class="wx-hint">Mostra el temps previst per al dia i l’hora de sortida</span></summary><div id="wxBody"><p class="muted">Carregant la previsió…</p></div></details>' : ''}
         <details class="card fold" id="trkCard" open><summary><h2>Recorregut</h2><span class="wx-hint">Mapa, altimetria i ferm del recorregut</span></summary><div class="fold-body">${r.trackData ? `<div id="trk"></div>${surfaceHTML(r)}` : noGpx}</div></details>
         <div class="card"><h2>La sortida</h2><div class="rich">${cleanRich(r.description)}</div></div>
         <div class="card"><h2>Comentaris</h2>${comments}</div>
@@ -761,7 +768,7 @@ async function detail(id, my) {
   $('#toggleJoin')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try {
       if (joined) await store.leave(r.id, u.id); else await store.join(r.id, u.id);
-      toast(joined ? 'T’has desapuntat de la sortida.' : 'T’has apuntat a la sortida.'); route(true);
+      toast(joined ? 'Has cancel·lat la inscripció a la sortida.' : 'Inscripció feta: ja tens plaça a la sortida.'); route(true);
     } catch (err) { toast(errText(err)); }
   }));
   $('#cSend')?.addEventListener('click', (e) => {
@@ -1461,17 +1468,16 @@ async function admin(my, sec = '') {
         <div id="admQR" class="adm-qr" hidden></div>
       </div>
       <nav class="adm-grid" aria-label="Apartats d’administració">
-        ${app('moderacio', 'Moderació', '#administracio-moderacio', { n: pending + hidden, alert: pending > 0, title: `${pending} pendents de revisió i ${hidden} amagades` })}
-        ${app('sortides', 'Sortides', '#administracio-sortides', { n: social, title: `${social} sortides socials previstes` })}
-        ${app('usuaris', 'Persones', '#administracio-usuaris', { n: nUsers, title: `${nUsers} persones registrades${nBlocked ? `, ${nBlocked} bloquejades` : ''}` })}
-        ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
-        ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
-        ${app('colaboracions', 'Avantatges', '#avantatges', { n: collabs, title: `${collabs} esdeveniment${collabs === 1 ? '' : 's'} amb avantatges previst${collabs === 1 ? '' : 's'}` })}
-        ${(() => { const m7 = msgs.filter((m) => Date.now() - new Date(m.at) < 7 * 864e5).length; return app('missatges', 'Missatges', '#administracio-missatges', { n: m7, title: `${m7} missatge${m7 === 1 ? '' : 's'} a persones inscrites els últims 7 dies` }); })()}
-        ${app('medalles', 'Medalles', '#administracio-medalles', medalsOn ? { title: 'Medalles visibles per a tothom' } : { alert: true, n: '!', title: 'Les medalles estan ocultes per a tothom' })}
-        ${app('historial', 'Historial', '#administracio-historial', { title: 'Qui ha fet cada canvi d’administració, i quan' })}
         ${app('estat', 'Estat', '#administracio-estat', status ? { n: issues, alert: issues > 0, ok: !issues, title: issues ? `${issues} aspecte${issues > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament' } : { title: 'Estat del sistema' })}
-        ${app('proposa', 'Nova sortida', '#proposa')}
+        ${app('moderacio', 'Moderació', '#administracio-moderacio', { n: pending + hidden, alert: pending > 0, title: `${pending} pendents de revisió i ${hidden} amagades` })}
+        ${app('filtre', 'Filtre', '#administracio-filtre', { n: words.length, title: `${words.length} paraules al filtre de comentaris` })}
+        ${app('historial', 'Historial', '#administracio-historial', { title: 'Qui ha fet cada canvi d’administració, i quan' })}
+        ${(() => { const m7 = msgs.filter((m) => Date.now() - new Date(m.at) < 7 * 864e5).length; return app('missatges', 'Missatges', '#administracio-missatges', { n: m7, title: `${m7} missatge${m7 === 1 ? '' : 's'} a persones inscrites els últims 7 dies` }); })()}
+        ${app('usuaris', 'Persones', '#administracio-usuaris', { n: nUsers, title: `${nUsers} persones registrades${nBlocked ? `, ${nBlocked} bloquejades` : ''}` })}
+        ${app('medalles', 'Medalles', '#administracio-medalles', medalsOn ? { title: 'Medalles visibles per a tothom' } : { alert: true, n: '!', title: 'Les medalles estan ocultes per a tothom' })}
+        ${app('sortides', 'Sortides', '#administracio-sortides', { n: social, title: `${social} sortides socials previstes` })}
+        ${app('colaboracions', 'Avantatges', '#avantatges', { n: collabs, title: `${collabs} esdeveniment${collabs === 1 ? '' : 's'} amb avantatges previst${collabs === 1 ? '' : 's'}` })}
+        ${app('estadistiques', 'Estadístiques', '#administracio-estadistiques', { n: v7, title: `${v7} visites a les fitxes els últims 7 dies` })}
       </nav>
       <p class="adm-legend"><span class="lg"><span class="adm-badge alert" aria-hidden="true">!</span>feina pendent</span><span class="lg"><span class="adm-badge" aria-hidden="true">#</span>total de cada apartat</span></p>
     </section></div>`;
@@ -1728,7 +1734,22 @@ async function admRides(my, box) {
   if (my !== seq) return;
   const upcoming = rides.filter((r) => isUpcoming(r) && !r.cancelled);
   let limit = 40;
+  box.onclick = async (e) => {
+    const b = e.target.closest('[data-wxset]'); if (!b) return;
+    const k = b.dataset.wxset, next = { ...wx, [k]: wx[k] === false };
+    await busy(b, async () => {
+      try { await store.setSetting('weather', next); toast(next[k] ? 'Previsió meteorològica activada.' : 'Previsió meteorològica desactivada.'); route(true); }
+      catch (err) { toast(errText(err)); }
+    });
+  };
+  let wx = { rides: true, events: true };
+  try { wx = { ...wx, ...(await store.getSetting('weather') || {}) }; } catch (e) { /* per defecte, activada */ }
+  if (my !== seq) return;
+  const wxRow = (k, label) => `<div class="wx-set-row"><span>${wx[k] !== false ? EYE : EYE_OFF}<b>${label}</b> · ${wx[k] !== false ? 'es mostra' : 'desactivada'}</span>
+    <button type="button" class="btn ${wx[k] !== false ? 'ghost ' : ''}small" data-wxset="${k}">${wx[k] !== false ? 'Desactiva-la' : 'Activa-la'}</button></div>`;
   box.innerHTML = `${admHead('Sortides', `${upcoming.length} previstes · ${fmtNum(upcoming.reduce((n, r) => n + r.count, 0))} inscripcions a sortides previstes · ${fmtNum(rides.length)} en total`)}
+    <section class="wx-set" aria-labelledby="wxSetT"><h3 id="wxSetT">Previsió meteorològica a les fitxes</h3>
+      ${wxRow('rides', 'Sortides socials')}${wxRow('events', 'Esdeveniments (Avantatges)')}</section>
     <div class="adm-tools"><input class="search" id="rq" type="search" placeholder="Cerca per títol, organització o província" value="${esc(ridesQuery)}" aria-label="Cerca sortides"></div>
     <div class="chips adm-chips" role="group" aria-label="Filtra les sortides">${RIDE_FILTERS.map(([k, l, f]) => `<button type="button" class="chip" data-rf="${k}" aria-pressed="${ridesFilter === k}">${l} <span>${rides.filter(f).length}</span></button>`).join('')}</div>
     <p class="adm-count" id="rCount" aria-live="polite"></p>
@@ -1802,7 +1823,7 @@ function openMessage(r, alreadyIn = false) {
     busy(e.submitter, async () => {
       try {
         const sent = await store.messageRide(r.id, subj, body); dlg.close();
-        toast(sent ? `Missatge enviat a la cua: el rebran ${sent} persones en els propers minuts.` : 'No hi ha ningú més apuntat: no s’ha enviat cap correu.');
+        toast(sent ? `Missatge enviat a la cua: el rebran ${sent} persones en els propers minuts.` : 'No hi ha cap altra persona inscrita: no s’ha enviat cap correu.');
       } catch (err) {
         const m = String(err?.message || '');
         showLErr(/comment_blocked/.test(m) ? 'El missatge conté paraules que no estan permeses. Revisa’l, si us plau.'
@@ -1898,7 +1919,7 @@ async function admMedals(my, box) {
     <div class="mdl-admin">
       <div class="mdl-state ${on ? 'on' : 'off'}"><span class="mdl-dot" aria-hidden="true"></span><div><b>${on ? 'Visibles per a tothom' : 'Ocultes per a tothom'}</b>
         <p>${on ? 'Cada persona veu les seves medalles i les de la resta als perfils.' : 'Ningú no les veu. Només l’administració les continua veient als perfils, marcades com a ocultes. No es perd cap dada: en tornar-les a activar, tot torna a sortir tal com estava.'}</p></div></div>
-      <button type="button" class="btn ${on ? 'ghost danger' : ''}" id="mdlToggle">${on ? '🙈 Oculta les medalles' : '👁️ Mostra les medalles'}</button>
+      <button type="button" class="btn ${on ? 'ghost danger' : ''}" id="mdlToggle">${on ? `${EYE_OFF} Oculta les medalles` : `${EYE} Mostra les medalles`}</button>
       <ul class="mdl-list">${MEDALS.map((d) => `<li><span aria-hidden="true">${d.icon}</span><div><b>${esc(d.name)}</b><span>${esc(d.how)}</span></div></li>`).join('')}</ul>
       <p class="hint">Per concedir o retirar una medalla a una persona concreta, o corregir-ne el comptador (per exemple, de 3 a 4 sortides), obre el seu perfil: sota cada medalla hi ha les opcions només per a l’administració.</p>
     </div>
@@ -2367,7 +2388,7 @@ async function account(my) {
     </form>
     <form class="formcard" id="nf" novalidate>
       <h2 class="section-title">Avisos per correu</h2>
-      <p class="muted" style="margin:0 0 16px">Sempre reps l’avís si s’anul·la o canvia de data una sortida on t’has apuntat, i un recordatori el dia abans. A més, pots demanar:</p>
+      <p class="muted" style="margin:0 0 16px">Sempre reps l’avís si s’anul·la o canvia de data una sortida on estàs inscrit/a, i un recordatori el dia abans. A més, pots demanar:</p>
       <p class="hint" style="margin:-8px 0 14px">🔔 Les províncies que triïs aquí també decideixen quines sortides noves et surten a la campana de notificacions.</p>
       <label class="check" style="margin-bottom:16px"><input type="checkbox" id="nCom" ${ME.notifyComments ? 'checked' : ''}>Quan algú comenta una sortida que organitzo</label>
       <fieldset class="field" style="margin-bottom:8px"><legend>Quan es publica una sortida nova a:</legend>
@@ -3034,7 +3055,36 @@ function openNewPassword() {
   $('#npF').addEventListener('submit', (e) => {
     e.preventDefault(); const p = $('#np').value;
     { const w = weakPass(p, ME?.email || '', ME?.username || ''); if (w) return showLErr(w); }
-    busy(e.submitter, async () => { try { await store.setPassword(p); dlg.close(); toast('Contrasenya desada.'); } catch (err) { showLErr(errText(err)); } });
+    busy(e.submitter, async () => {
+      try { await store.setPassword(p); dlg.close(); toast('Contrasenya desada.'); }
+      catch (err) {
+        if (store.reauthenticate && (err?.code === 'reauthentication_needed' || /reauthentication.*(needed|required)/i.test(String(err?.message || '')))) {
+          try { await store.reauthenticate(); askReauthCode(p); } catch (e2) { showLErr(errText(e2)); }
+        } else showLErr(errText(err));
+      }
+    });
+  });
+}
+// Segon pas del canvi de contrasenya: codi de 6 xifres enviat al correu
+function askReauthCode(p) {
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg"><h2>Confirma que ets tu</h2>
+    <p>Per seguretat, t’hem enviat un codi al correu del compte. Escriu-lo per desar la contrasenya nova. El codi caduca en pocs minuts.</p>
+    <form id="raF" novalidate>${mfaCodeField('raCode')}<p class="err" id="lErr" hidden></p>
+    <div class="row"><button type="button" class="btn ghost" id="raAgain">Torna a enviar el codi</button><button class="btn" type="submit">Desa la contrasenya</button></div></form></div>`;
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => $('#raCode')?.focus(), 60);
+  $('#raAgain').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await store.reauthenticate(); toast('T’hem enviat un codi nou.'); } catch (err) { showLErr(errText(err)); }
+  }));
+  $('#raF').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const code = $('#raCode').value.replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) { showLErr('Escriu les 6 xifres del codi.'); return; }
+    busy(e.submitter, async () => {
+      try { await store.setPassword(p, code); dlg.close(); toast('Contrasenya desada.'); }
+      catch (err) { showLErr(/reauthentication|nonce|otp/i.test(`${err?.code} ${err?.message}`) ? 'El codi no és correcte o ha caducat. Demana’n un de nou.' : errText(err)); }
+    });
   });
 }
 

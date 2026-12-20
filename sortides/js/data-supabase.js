@@ -86,7 +86,9 @@ window.createSupabaseStore = function (cfg) {
       if (error) { if (/last_admin/.test(error.message)) throw new Error('last_admin'); throw error; }
       await sb.auth.signOut();
     },
-    async setPassword(password) { ok(await sb.auth.updateUser({ password })); },
+    // Amb «Secure password change» actiu, si fa estona que s'ha entrat cal un codi enviat per correu (nonce)
+    async setPassword(password, nonce = '') { ok(await sb.auth.updateUser(nonce ? { password, nonce } : { password })); },
+    async reauthenticate() { ok(await sb.auth.reauthenticate()); },
     async signOut() { await sb.auth.signOut(); },
     // Verificació en dos passos (TOTP). «need» = cal el codi per completar l'entrada.
     async mfaState() {
