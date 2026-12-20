@@ -28,7 +28,7 @@
   <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
   <!-- La primera foto es demana de seguida, abans que els estils i les fonts -->
   <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 100vw" type="image/webp" fetchpriority="high">
-  <link rel="stylesheet" href="css/web.css?v=3">
+  <link rel="stylesheet" href="css/web.css?v=4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
@@ -61,7 +61,7 @@
     <header class="relative max-w-7xl mx-auto header-topo-bg border border-brand-turquoise/40 text-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/40 px-5 sm:px-8 h-20 flex justify-between items-center">
 
       <a href="#" class="flex items-center gap-3 group py-1" aria-label="Gravel Catalunya, inici">
-        <img src="img/logo.png" alt="Gravel Catalunya" width="56" height="56" class="h-12 sm:h-14 w-auto object-contain transition-transform group-hover:scale-105">
+        <span class="logo-glow"><img src="img/logo.png" alt="Gravel Catalunya" width="56" height="56" class="h-12 sm:h-14 w-auto object-contain"></span>
       </a>
 
       <nav id="menu" class="menu hidden md:flex items-center gap-8 text-xs font-extrabold uppercase tracking-widest text-slate-300" aria-label="Menú principal">
@@ -170,7 +170,7 @@
         </div>
         <div class="flex flex-wrap gap-3">
           <a href="sortides/" class="inline-flex items-center gap-2 bg-brand-black hover:bg-slate-800 text-white font-display font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl shadow-xl transition-colors">Totes les sortides →</a>
-          <a href="sortides/#proposa" class="inline-flex items-center gap-2 bg-white/70 hover:bg-white text-brand-black font-display font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl border-2 border-brand-black/10 transition-colors">Proposa'n una</a>
+          <a href="sortides/#proposa" class="inline-flex items-center gap-2 bg-white/70 hover:bg-white text-brand-black font-display font-black text-xs uppercase tracking-wider px-6 py-3.5 rounded-xl border-2 border-brand-black/10 transition-colors">Nova sortida</a>
         </div>
       </div>
 

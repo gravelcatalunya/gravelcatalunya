@@ -75,7 +75,7 @@
       if (html === last && last) return;   // res no ha canviat: no es torna a pintar
       last = html;
       box.setAttribute('aria-busy', 'false');
-      if (!rides.length) return fallback('Ara mateix no hi ha cap sortida prevista. Torna-hi aviat o proposa\'n una!');
+      if (!rides.length) return fallback('Ara mateix no hi ha cap sortida prevista. Torna-hi aviat o crea\'n una de nova!');
       box.innerHTML = html;
     } catch (e) {
       if (!last) fallback('No s\'han pogut carregar les sortides.');

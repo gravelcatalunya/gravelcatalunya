@@ -87,3 +87,12 @@ section[id], main { scroll-margin-top: 110px; }
 .site-foot nav a, .site-foot nav button { color: #F1F3F6; background: transparent; text-decoration: none; cursor: pointer;
   font: 700 .7rem var(--font-display); letter-spacing: .12em; text-transform: uppercase; border: 1px solid #3A3F4F; border-radius: 999px; padding: 8px 13px; transition: border-color .15s, color .15s; }
 .site-foot nav a:hover, .site-foot nav button:hover { border-color: #2cbdb0; color: #fff; }
+
+/* Logo: halo turquesa en passar-hi el ratolí (o amb el teclat) */
+.logo-glow { position: relative; display: inline-flex; }
+.logo-glow::before { content: ""; position: absolute; inset: -4px; border-radius: 9999px; background: rgba(44, 189, 176, .38);
+  filter: blur(12px); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.logo-glow img { position: relative; transition: transform .3s, filter .3s; }
+.group:hover .logo-glow::before, .group:focus-visible .logo-glow::before { opacity: 1; }
+.group:hover .logo-glow img, .group:focus-visible .logo-glow img { transform: scale(1.05); filter: brightness(1.12) drop-shadow(0 0 6px rgba(44, 189, 176, .55)); }
+@media (prefers-reduced-motion: reduce) { .logo-glow::before, .logo-glow img { transition: none; } }
