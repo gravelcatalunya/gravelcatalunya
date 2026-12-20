@@ -2426,15 +2426,17 @@ function ensureMfa() {
 }
 const mfaCodeField = (id) => `<div class="field"><label for="${id}">Codi de 6 xifres</label><input type="text" id="${id}" class="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]{6,7}" required></div>`;
 function askMfaCode(factorId) {
+  // Finestra pròpia: la d'entrada es tanca just després d'entrar i no ha d'arrossegar aquesta
+  let md = document.getElementById('mfaDlg');
+  if (!md) { md = document.createElement('dialog'); md.id = 'mfaDlg'; document.body.appendChild(md); }
   return new Promise((res) => {
-    dlg.onclose = null;
-    dlg.innerHTML = `<div class="dlg"><h2>🔐 Codi de verificació</h2>
+    md.innerHTML = `<div class="dlg"><h2>🔐 Codi de verificació</h2>
       <p>Obre l’app d’autenticació del mòbil i escriu el codi de <b>Gravel Catalunya</b>.</p>
       <form id="mfaF" novalidate>${mfaCodeField('mfaCode')}<p class="err" id="mErr" hidden></p>
       ${DEMO ? '<p class="hint">Demostració: el codi és 123456.</p>' : ''}
       <div class="row"><button type="button" class="btn ghost" id="mNo">Cancel·la i surt</button><button class="btn" type="submit">Verifica</button></div></form></div>`;
     let done = false, tries = 0;
-    const fin = (v) => { if (done) return; done = true; dlg.onclose = null; if (dlg.open) dlg.close(); res(v); };
+    const fin = (v) => { if (done) return; done = true; md.oncancel = null; if (md.open) md.close(); res(v); };
     const err = (t) => { $('#mErr').textContent = t; $('#mErr').hidden = false; };
     $('#mNo').onclick = () => fin(false);
     $('#mfaF').addEventListener('submit', async (e) => {
@@ -2449,8 +2451,9 @@ function askMfaCode(factorId) {
         err(errText(ex)); $('#mfaCode').select();
       } finally { if (b.isConnected) b.disabled = false; }
     });
-    dlg.onclose = () => fin(false);
-    dlg.showModal(); setTimeout(() => $('#mfaCode')?.focus(), 60);
+    md.oncancel = (ev) => { ev.preventDefault(); fin(false); };   // tecla Esc = cancel·lar
+    if (dlg.open) dlg.close();
+    md.showModal(); setTimeout(() => $('#mfaCode')?.focus(), 60);
   });
 }
 // Imatge del codi QR: Supabase el dona com a SVG (a vegades sense codificar); es torna a codificar perquè es vegi sempre
