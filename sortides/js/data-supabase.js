@@ -289,7 +289,14 @@ window.createSupabaseStore = function (cfg) {
     async adminUsers() {
       return ok(await sb.rpc('admin_list_users')).map((u) => ({
         id: u.id, name: u.name, username: u.username, email: u.email, role: u.role, blocked: u.blocked, rides: Number(u.rides_count) || 0,
-        signups: Number(u.signups_count) || 0, since: u.created_at, lastSignIn: u.last_sign_in_at || null,
+        signups: Number(u.signups_count) || 0, since: u.created_at, lastSignIn: u.last_sign_in_at || null, mfa: !!u.mfa,
+      }));
+    },
+    async adminMfaReset(id) { ok(await sb.rpc('admin_mfa_reset', { p_user: id })); },
+    async adminMedalsOverview(year) {
+      return ok(await sb.rpc('admin_medals_overview', { p_year: year })).map((x) => ({
+        id: x.user_id, username: x.username, name: x.name, earned: Number(x.earned) || 0,
+        medals: Object.fromEntries((x.medals || []).map((m) => [m.code, { goal: Number(m.goal) || 0, progress: Number(m.progress) || 0, earned: !!m.earned, override: m.override || null }])),
       }));
     },
     // Panell: totes les sortides publicades (també les passades i les amagades), per cercar i filtrar

@@ -230,8 +230,7 @@ function renderHeader() {
   setTimeout(refreshPending, 0);
   const h = currentRoute();
   const links = [['inici', 'Sortides'], ['avantatges', 'Avantatges']];
-  if (active()) links.push(['proposa', 'Proposa una sortida']);
-  if (ME) links.push(['missatges', 'Missatges']);
+  if (active()) links.push(['proposa', 'Nova sortida']);
   if (isAdmin()) links.push(['administracio', 'Administració']);
   if (ME) links.push(['compte', 'El meu compte']);
   const cur = h.startsWith('sortida-') ? navRide : h.startsWith('administracio-') ? 'administracio' : h;
@@ -239,7 +238,7 @@ function renderHeader() {
   $('#nav').innerHTML = html; $('#menu').innerHTML = html;
   $('#bar').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
   $('#who').innerHTML = ME
-    ? `<button type="button" class="bell" id="bellBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Notificacions" title="Notificacions"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9.5a6 6 0 1 1 12 0c0 4.2 1.6 6 2.4 6.8.3.3.1.7-.3.7H3.9c-.4 0-.6-.4-.3-.7C4.4 15.5 6 13.7 6 9.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button><span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
+    ? `<button type="button" class="bell" id="bellBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Notificacions" title="Notificacions"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9.5a6 6 0 1 1 12 0c0 4.2 1.6 6 2.4 6.8.3.3.1.7-.3.7H3.9c-.4 0-.6-.4-.3-.7C4.4 15.5 6 13.7 6 9.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button><a class="bell" id="msgBtn" href="#missatges" aria-label="Missatges" title="Missatges" ${h === 'missatges' ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m4 7.5 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></a><span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
     : `<button class="cta" id="loginBtn"><span>Entra</span></button>`;
   $('#logout')?.addEventListener('click', async () => { await store.signOut(); ME = null; toast('Has sortit del compte.'); route(); });
   $('#loginBtn')?.addEventListener('click', () => openLogin());
@@ -291,10 +290,12 @@ function paintNotifBadges() {
     if (NOTIF.all) b.insertAdjacentHTML('beforeend', `<span class="nb">${NOTIF.all > 99 ? '99+' : NOTIF.all}</span>`);
     b.setAttribute('aria-label', NOTIF.all ? `Notificacions: ${NOTIF.all} sense llegir` : 'Notificacions');
   }
-  $$('#nav a[href="#missatges"], #menu a[href="#missatges"]').forEach((a) => {
-    a.querySelector('.nbadge')?.remove();
-    if (NOTIF.messages) a.insertAdjacentHTML('beforeend', ` <span class="nbadge" title="${NOTIF.messages} missatge${NOTIF.messages === 1 ? '' : 's'} sense llegir">${NOTIF.messages}</span>`);
-  });
+  const m = $('#msgBtn');
+  if (m) {
+    m.querySelector('.nb')?.remove();
+    if (NOTIF.messages) m.insertAdjacentHTML('beforeend', `<span class="nb">${NOTIF.messages > 99 ? '99+' : NOTIF.messages}</span>`);
+    m.setAttribute('aria-label', NOTIF.messages ? `Missatges: ${NOTIF.messages} sense llegir` : 'Missatges');
+  }
 }
 function closeNotifs() { $('#notifPop')?.remove(); $('#bellBtn')?.setAttribute('aria-expanded', 'false'); }
 async function toggleNotifs() {
@@ -589,7 +590,7 @@ async function home(my, collab = false) {
   });
   if (cur) groups += '</div>';
   const next = upAll.find((r) => !r.cancelled);
-  const cta = active() ? (collab ? (av.shops !== false && av.events !== false ? '<button type="button" class="btn ghost" id="goShops">Veure els establiments ↓</button>' : '') : `<a class="btn" href="#proposa">Proposa una sortida</a>`) : ME ? '' : `<button class="btn" id="heroLogin">${collab ? 'Registra’t per veure els avantatges' : 'Entra per apuntar-t’hi'}</button>`;
+  const cta = active() ? (collab ? (av.shops !== false && av.events !== false ? '<button type="button" class="btn ghost" id="goShops">Veure els establiments ↓</button>' : '') : `<a class="btn" href="#proposa">Nova sortida</a>`) : ME ? '' : `<button class="btn" id="heroLogin">${collab ? 'Registra’t per veure els avantatges' : 'Entra per apuntar-t’hi'}</button>`;
   const intro = collab
     ? `<div><span class="pill">Només per a la comunitat</span>
         <h1><span class="grad">Avantatges.</span></h1>
@@ -1040,7 +1041,7 @@ const blobToDataUrl = (b) => new Promise((res, rej) => { const fr = new FileRead
 async function form(id, my, dup = false) {
   const u = active();
   if (!u) {
-    $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>Proposa una sortida</h1><p>${ME ? 'El teu compte està bloquejat i no pot proposar sortides.' : 'Entra amb el teu compte per proposar sortides a la comunitat.'}</p>${ME ? '' : '<button class="btn" id="fLogin">Entra</button>'}</div></div>`;
+    $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>Nova sortida</h1><p>${ME ? 'El teu compte està bloquejat i no pot crear sortides.' : 'Entra amb el teu compte per proposar sortides a la comunitat.'}</p>${ME ? '' : '<button class="btn" id="fLogin">Entra</button>'}</div></div>`;
     $('#fLogin')?.addEventListener('click', () => openLogin()); return;
   }
   let [r, users] = await Promise.all([id ? store.getRide(id, true) : null, isAdmin() ? store.adminUsers() : null]);
@@ -1103,7 +1104,7 @@ async function form(id, my, dup = false) {
   $('#app').innerHTML = `<div class="wrap">
     <a class="back" href="${r || src ? '#sortida-' + esc(rideKey(r || src)) : '#inici'}">← ${r || src ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
     <form class="formcard" id="rf" novalidate style="margin-top:0">
-      <h1>${r ? 'Edita la sortida' : src ? 'Duplica la sortida' : 'Proposa una sortida'}</h1>
+      <h1>${r ? 'Edita la sortida' : src ? 'Duplica la sortida' : 'Nova sortida'}</h1>
       ${src ? `<p class="dupnote"><b>És una còpia de «${esc(src.title)}».</b> Tria la nova data i canvia el que calgui. La sortida original no es modifica i la còpia comença sense inscripcions ni comentaris.</p>` : ''}
       <p>Els camps marcats com a opcionals es poden deixar en blanc. Amb el fitxer GPX, la fitxa mostrarà el dibuix del recorregut i l’altimetria.</p>
       <div class="grid2">
@@ -1471,7 +1472,6 @@ async function admin(my, sec = '') {
         ${app('historial', 'Historial', '#administracio-historial', { title: 'Qui ha fet cada canvi d’administració, i quan' })}
         ${app('estat', 'Estat', '#administracio-estat', status ? { n: issues, alert: issues > 0, ok: !issues, title: issues ? `${issues} aspecte${issues > 1 ? 's' : ''} a revisar` : 'Tot funciona correctament' } : { title: 'Estat del sistema' })}
         ${app('proposa', 'Nova sortida', '#proposa')}
-        ${app('web', 'Web del club', 'https://www.gravelcatalunya.com/', { ext: true })}
       </nav>
       <p class="adm-legend"><span class="lg"><span class="adm-badge alert" aria-hidden="true">!</span>feina pendent</span><span class="lg"><span class="adm-badge" aria-hidden="true">#</span>total de cada apartat</span></p>
     </section></div>`;
@@ -1638,6 +1638,7 @@ const USER_FILTERS = [
   ['bloquejats', 'Bloquejades', (u) => u.blocked],
   ['noves', 'Altes dels últims 30 dies', (u) => u.since && Date.now() - new Date(u.since) < 30 * 864e5],
   ['inactives', 'Sense cap sortida', (u) => !u.signups && !u.rides],
+  ['mfa', '🔐 Amb dos passos', (u) => u.mfa],
 ];
 async function admUsers(my, box) {
   const users = await store.adminUsers();
@@ -1664,9 +1665,11 @@ async function admUsers(my, box) {
           <span>${esc(x.name)}</span><span class="amail">${esc(x.email)}</span>
           <span class="adates">Alta ${esc(dateShort(x.since))}${x.lastSignIn ? ` · última entrada ${esc(relTime(x.lastSignIn))}` : ''}</span></div>
         <div class="ameta">${x.blocked ? '<span class="st blocked">Compte bloquejat</span>' : x.role === 'admin' ? '<span class="st">Administració</span>' : '<span class="st">Compte actiu</span>'}
+          ${x.mfa ? '<span class="st mfa" title="Té activada la verificació en dos passos">🔐 Dos passos</span>' : '<span class="muted" title="No té activada la verificació en dos passos">Sense dos passos</span>'}
           <span class="muted">${x.signups} inscripci${x.signups === 1 ? 'ó' : 'ons'}</span><span class="muted">${x.rides} organitzad${x.rides === 1 ? 'a' : 'es'}</span></div>
         <div class="aacts">
           <label class="arole"><span class="sr">Rol de ${esc(x.username)}</span><select data-role="${esc(x.id)}" ${x.id === ME.id ? 'disabled' : ''}><option value="user" ${x.role === 'user' ? 'selected' : ''}>Persona registrada</option><option value="admin" ${x.role === 'admin' ? 'selected' : ''}>Administració</option></select></label>
+          ${x.mfa && x.id !== ME.id ? `<button class="btn ghost small" data-mfaoff="${esc(x.id)}" data-name="${esc(x.username)}">Desactiva dos passos</button>` : ''}
           ${x.id === ME.id ? '' : `<button class="btn ghost small" data-block="${esc(x.id)}" data-name="${esc(x.username)}" data-blocked="${x.blocked}">${x.blocked ? 'Desbloqueja' : 'Bloqueja'}</button><button class="btn danger small" data-deluser="${esc(x.id)}" data-name="${esc(x.username)}" data-admin="${x.role === 'admin'}">Esborra</button>`}
         </div></li>`).join('') || '<li class="muted adm-empty">Cap persona coincideix amb la cerca o el filtre.</li>';
   };
@@ -1679,8 +1682,8 @@ async function admUsers(my, box) {
   $('#uCsv').addEventListener('click', async () => {
     const list = shown(); if (!list.length) { toast('No hi ha cap persona a la llista.'); return; }
     if (!await confirmDlg(`Descarregaràs ${list.length} persones amb el nom i el correu. Són dades personals: guarda el fitxer en un lloc segur i esborra’l quan ja no el necessitis.`, 'Descarrega')) return;
-    csvDownload(`usuaris-${new Date().toISOString().slice(0, 10)}.csv`, ['Nom d’usuari', 'Nom i cognoms', 'Correu', 'Rol', 'Estat', 'Alta', 'Última entrada', 'Inscripcions', 'Sortides organitzades'],
-      list.map((x) => [x.username, x.name, x.email, x.role === 'admin' ? 'Administració' : 'Persona registrada', x.blocked ? 'Compte bloquejat' : 'Compte actiu', dateShort(x.since), x.lastSignIn ? dateShort(x.lastSignIn) : '', x.signups, x.rides]));
+    csvDownload(`usuaris-${new Date().toISOString().slice(0, 10)}.csv`, ['Nom d’usuari', 'Nom i cognoms', 'Correu', 'Rol', 'Estat', 'Dos passos', 'Alta', 'Última entrada', 'Inscripcions', 'Sortides organitzades'],
+      list.map((x) => [x.username, x.name, x.email, x.role === 'admin' ? 'Administració' : 'Persona registrada', x.blocked ? 'Compte bloquejat' : 'Compte actiu', x.mfa ? 'Sí' : 'No', dateShort(x.since), x.lastSignIn ? dateShort(x.lastSignIn) : '', x.signups, x.rides]));
     store.noteExport('usuaris');
   });
   const list = $('#uList');
@@ -1689,6 +1692,12 @@ async function admUsers(my, box) {
     try { await store.adminSetUser(sel.dataset.role, { role: sel.value }); const u = users.find((x) => x.id === sel.dataset.role); if (u) u.role = sel.value; toast('Rol actualitzat.'); } catch (err) { toast(errText(err)); route(true); }
   });
   list.addEventListener('click', async (e) => {
+    const mo = e.target.closest('[data-mfaoff]');
+    if (mo) {
+      if (!await confirmDlg(`Es desactivarà la verificació en dos passos de ${mo.dataset.name}. Podrà entrar només amb la contrasenya i, si vol, tornar-la a activar a «El meu compte». Fes-ho només si t’ho ha demanat (per exemple, perquè ha perdut o canviat el mòbil).`, 'Desactiva-la')) return;
+      try { await store.adminMfaReset(mo.dataset.mfaoff); toast('Verificació en dos passos desactivada.'); route(true); } catch (err) { toast(errText(err)); }
+      return;
+    }
     const b = e.target.closest('[data-block]');
     if (b) {
       const blocked = b.dataset.blocked === 'true';
@@ -1837,6 +1846,7 @@ function logText(e) {
     case 'shop_add': return `ha afegit l’establiment <b>${esc(e.label)}</b> a Avantatges`;
     case 'shop_edit': return `ha editat l’establiment <b>${esc(e.label)}</b>`;
     case 'shop_delete': return `ha esborrat l’establiment <b>${esc(e.label)}</b>`;
+    case 'mfa_reset': return `ha desactivat la verificació en dos passos de ${user()}`;
     case 'medal_set': { const md = MEDALS.find((x) => x.code === d.code); if (d.state === 'adjust') return `ha canviat el comptador de la medalla <b>${esc(md ? md.name : d.code)}</b> ${d.year ? `(${esc(String(d.year))}) ` : ''}de ${fmtNum(d.from)} a ${fmtNum(d.to)} a ${user()}`; return `${d.state === 'grant' ? 'ha concedit' : d.state === 'revoke' ? 'ha retirat' : 'ha tornat al càlcul automàtic'} la medalla <b>${esc(md ? md.name : d.code)}</b> ${d.year ? `(${esc(String(d.year))}) ` : ''}a ${user()}`; }
     case 'export': return e.kind === 'ride' ? `ha descarregat la llista de persones inscrites de ${ride()}` : (e.label === 'usuaris' ? 'ha descarregat la llista de persones registrades' : 'ha descarregat les estadístiques');
     default: return esc(e.action);
@@ -1880,6 +1890,7 @@ async function admHistory(my, box) {
 }
 
 /* ---------- Medalles: activar o desactivar-les per a tothom ---------- */
+let mgYear = new Date().getFullYear(), mgQuery = '', mgFilter = 'tots';
 async function admMedals(my, box) {
   const on = await medalsEnabled();
   if (my !== seq) return;
@@ -1890,7 +1901,43 @@ async function admMedals(my, box) {
       <button type="button" class="btn ${on ? 'ghost danger' : ''}" id="mdlToggle">${on ? '🙈 Oculta les medalles' : '👁️ Mostra les medalles'}</button>
       <ul class="mdl-list">${MEDALS.map((d) => `<li><span aria-hidden="true">${d.icon}</span><div><b>${esc(d.name)}</b><span>${esc(d.how)}</span></div></li>`).join('')}</ul>
       <p class="hint">Per concedir o retirar una medalla a una persona concreta, o corregir-ne el comptador (per exemple, de 3 a 4 sortides), obre el seu perfil: sota cada medalla hi ha les opcions només per a l’administració.</p>
-    </div>`;
+    </div>
+    <section class="mdl-grid-sec" aria-labelledby="mgT">
+      <div class="mdl-grid-head"><h3 id="mgT">Estat de les medalles</h3>
+        <label class="mg-year"><span class="sr">Any</span><select id="mgYear">${Array.from({ length: new Date().getFullYear() - 2025 + 1 }, (_, i) => new Date().getFullYear() - i).map((y) => `<option value="${y}" ${y === mgYear ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div>
+      <div class="adm-tools"><input class="search" id="mgQ" type="search" placeholder="Cerca per nom d’usuari o nom" value="${esc(mgQuery)}" aria-label="Cerca persones a la graella">
+        <div class="chips" role="group" aria-label="Filtra la graella">${[['tots', 'Totes'], ['amb', 'Amb alguna medalla'], ['progres', 'Amb progrés']].map(([k, l]) => `<button type="button" class="chip" data-mgf="${k}" aria-pressed="${mgFilter === k}">${l}</button>`).join('')}</div></div>
+      <p class="adm-count" id="mgCount" aria-live="polite">Carregant…</p>
+      <div class="mdl-grid-wrap" tabindex="0" aria-label="Graella de medalles, es pot desplaçar horitzontalment"><table class="mg-table" id="mgTable"></table></div>
+      <p class="hint">🏅 medalla aconseguida · el número és el progrés cap a l’objectiu · * corregida per l’administració. Només hi surten els comptes actius.</p>
+    </section>`;
+  const loadGrid = async () => {
+    let rows;
+    try { rows = await store.adminMedalsOverview(mgYear); } catch (err) { $('#mgCount').textContent = errText(err); $('#mgTable').innerHTML = ''; return; }
+    if (my !== seq || !$('#mgTable')) return;
+    const cell = (m, d) => {
+      if (!m) return '<td class="mg-c">–</td>';
+      const t = `${d.name}: ${m.earned ? 'aconseguida' : `${fmtNum(m.progress)} de ${fmtNum(m.goal)}`}${m.override ? ' (corregida per l’administració)' : ''}`;
+      const star = m.override && m.override !== 'auto' ? '<sup>*</sup>' : '';
+      if (m.earned) return `<td class="mg-c won" title="${esc(t)}"><span aria-hidden="true">🏅</span><span class="sr">${esc(t)}</span>${star}</td>`;
+      return `<td class="mg-c${m.progress > 0 ? ' prog' : ''}" title="${esc(t)}">${m.progress > 0 ? `${fmtNum(Math.min(m.progress, m.goal))}<small>/${fmtNum(m.goal)}</small>` : '<span aria-hidden="true">·</span><span class="sr">sense progrés</span>'}${star}</td>`;
+    };
+    const draw = () => {
+      const q = normTxt(mgQuery);
+      const list = rows.filter((r) => (!q || normTxt(r.username).includes(q) || normTxt(r.name).includes(q))
+        && (mgFilter !== 'amb' || r.earned > 0) && (mgFilter !== 'progres' || Object.values(r.medals).some((m) => m.progress > 0 || m.earned)));
+      const tot = rows.filter((r) => r.earned > 0).length;
+      $('#mgCount').textContent = `${fmtNum(list.length)} de ${fmtNum(rows.length)} persones actives · ${fmtNum(tot)} amb alguna medalla el ${mgYear}`;
+      $('#mgTable').innerHTML = `<thead><tr><th scope="col" class="mg-u">Persona</th>${MEDALS.map((d) => `<th scope="col" title="${esc(d.name)}: ${esc(d.how)}"><span aria-hidden="true">${d.icon}</span><span class="mg-n">${esc(d.name)}</span></th>`).join('')}<th scope="col" class="mg-t">Total</th></tr></thead>
+        <tbody>${list.map((r) => `<tr><th scope="row" class="mg-u"><a href="#perfil-${esc(r.username)}">${esc(r.username)}</a><span>${esc(r.name || '')}</span></th>${MEDALS.map((d) => cell(r.medals[d.code], d)).join('')}<td class="mg-t">${r.earned}</td></tr>`).join('')
+          || `<tr><td colspan="${MEDALS.length + 2}" class="muted adm-empty">Cap persona coincideix amb la cerca o el filtre.</td></tr>`}</tbody>`;
+    };
+    draw();
+    let qt; $('#mgQ').oninput = (e) => { mgQuery = e.target.value; clearTimeout(qt); qt = setTimeout(draw, 150); };
+    box.querySelector('.mdl-grid-sec .chips').onclick = (e) => { const c = e.target.closest('[data-mgf]'); if (!c) return; mgFilter = c.dataset.mgf; $$('[data-mgf]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === c))); draw(); };
+  };
+  $('#mgYear').addEventListener('change', (e) => { mgYear = Number(e.target.value); $('#mgCount').textContent = 'Carregant…'; loadGrid(); });
+  loadGrid();
   $('#mdlToggle').addEventListener('click', async (e) => {
     await busy(e.currentTarget, async () => {
       try { await store.setSetting('medals', { enabled: !on }); toast(on ? 'Medalles ocultes per a tothom.' : 'Medalles visibles per a tothom.'); route(true); }
@@ -2327,7 +2374,7 @@ async function account(my) {
         <div class="prov-checks">${PROV.map((p) => `<label class="check"><input type="checkbox" name="nProv" value="${esc(p)}" ${(ME.notifyProvinces || []).includes(p) ? 'checked' : ''}>${p}</label>`).join('')}</div></fieldset>
       <div class="formactions"><button class="btn" type="submit" id="nSave">Desa els avisos</button></div>
     </form>
-    ${ME.role === 'admin' ? '<section class="formcard" id="mfaBox"><h2 class="section-title">🔐 Verificació en dos passos</h2><p class="muted">Carregant…</p></section>' : ''}
+    <section class="formcard" id="mfaBox"><h2 class="section-title">🔐 Verificació en dos passos</h2><p class="muted">Carregant…</p></section>
     <section class="formcard danger-zone">
       <h2 class="section-title">Esborra el compte</h2>
       <p>Si esborres el compte, se suprimeixen de manera definitiva el teu nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen, sense el teu nom, perquè l’administració les pugui reassignar. Aquesta acció no es pot desfer.</p>
@@ -2479,10 +2526,9 @@ async function paintMfa() {
   if (!st) { box.innerHTML = `${head}<p class="muted">Ara mateix no s’ha pogut consultar. Torna-ho a provar d’aquí a una estona.</p>`; return; }
   box.innerHTML = st.enrolled
     ? `${head}<p><span class="wchip live">✓ Activada</span></p>
-      <p class="muted">Cada cop que entris, després de la contrasenya et demanarem el codi de l’app d’autenticació. Sense el codi, la base de dades no deixa fer cap acció d’administració, encara que algú sàpiga la teva contrasenya.</p>
+      <p class="muted">Cada cop que entris, després de la contrasenya et demanarem el codi de l’app d’autenticació. ${ME?.role === 'admin' ? 'Sense el codi, la base de dades no deixa fer cap acció d’administració, encara que algú sàpiga la teva contrasenya.' : 'Així, encara que algú sàpiga la teva contrasenya, no podrà entrar al teu compte.'}</p>
       <div class="formactions"><button type="button" class="btn ghost" id="mfaOff">Desactiva-la</button></div>`
-    : `${head}<p class="muted">Protegeix el compte d’administració: a més de la contrasenya, caldrà un codi de 6 xifres que canvia cada 30 segons, de l’app d’autenticació del mòbil (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden…).</p>
-      <p class="hint">Si algun dia perds el mòbil, una altra persona administradora la pot desactivar des de Supabase (instruccions a <code>migracio-dos-passos.sql</code>).</p>
+    : `${head}<p class="muted">${ME?.role === 'admin' ? 'Protegeix el compte d’administració' : 'Opcional: protegeix més el teu compte'}: a més de la contrasenya, caldrà un codi de 6 xifres que canvia cada 30 segons, de l’app d’autenticació del mòbil (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden…).</p>
       <div class="formactions"><button type="button" class="btn" id="mfaOn">Activa-la</button></div>`;
   $('#mfaOn')?.addEventListener('click', startMfa);
   $('#mfaOff')?.addEventListener('click', async () => {

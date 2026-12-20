@@ -1509,3 +1509,44 @@ details.mdl-fold > summary h2{text-transform:uppercase}
 .mfa-secret{display:inline-block;margin-top:4px;font-size:.92rem;letter-spacing:.04em;word-break:break-all;user-select:all;background:var(--surface-2);padding:4px 8px;border-radius:8px}
 .mfa-code{font-size:1.4rem;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums;max-width:220px}
 .mfa-dlg p{margin:0 0 10px}
+
+/* Botó de missatges (sobre) al costat de la campana */
+a.bell{color:inherit;text-decoration:none;margin-left:6px}
+a.bell[aria-current="page"]{background:rgba(255,255,255,.12);border-color:#00BAAD}
+@media (max-width:560px){a.bell{margin-left:0}}
+
+/* Dos passos a la llista de persones */
+.ameta .st.mfa{background:var(--brand-soft);color:var(--brand-text)}
+
+/* Graella de medalles del panell */
+.mdl-grid-sec{margin-top:26px}
+.mdl-grid-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.mdl-grid-head h3{margin:0;font-size:1.05rem}
+.mg-year select{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font:inherit;font-weight:700}
+.mdl-grid-wrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.mg-table{border-collapse:separate;border-spacing:0;width:100%;font-size:.86rem}
+.mg-table th,.mg-table td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.mg-table thead th{position:sticky;top:0;z-index:2;background:var(--surface-2);font-size:1.15rem;line-height:1.1;vertical-align:bottom}
+.mg-table thead th .mg-n{display:block;font-size:.62rem;font-weight:700;letter-spacing:.02em;color:var(--muted);margin-top:4px;white-space:normal;max-width:78px;margin-inline:auto}
+.mg-table .mg-u{position:sticky;left:0;z-index:1;background:var(--surface);text-align:left;min-width:140px;max-width:200px}
+.mg-table thead .mg-u{z-index:3;background:var(--surface-2);font-size:.8rem}
+.mg-table tbody .mg-u a{font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis}
+.mg-table tbody .mg-u span{display:block;font-weight:400;font-size:.74rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.mg-table .mg-c{color:var(--muted);font-variant-numeric:tabular-nums;min-width:56px}
+.mg-table .mg-c.prog{color:var(--ink);font-weight:700}
+.mg-table .mg-c small{font-weight:400;color:var(--muted)}
+.mg-table .mg-c.won{background:#FFF6D6;font-size:1.1rem}
+.mg-table .mg-c sup{color:#B4690E;font-weight:800}
+.mg-table .mg-t{font-weight:800;min-width:52px}
+.mg-table tbody tr:hover td,.mg-table tbody tr:hover th{background:var(--surface-2)}
+.mg-table tbody tr:hover .mg-c.won{background:#FFEFB3}
+@media (max-width:400px){
+  .bell{width:34px;height:34px;margin-right:0;border-radius:10px}
+  .who{gap:4px}
+  .brand .word{font-size:.76rem}
+  .cta span{padding:8px 10px}
+}
+.mg-table th{font-family:inherit;letter-spacing:normal;text-transform:none;color:inherit}
+.mg-table thead th{color:var(--ink)}
+.mg-table thead .mg-u,.mg-table thead .mg-t{font:700 .68rem var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.mg-table tbody .mg-u a{font-family:var(--body,inherit);letter-spacing:normal;text-transform:none}

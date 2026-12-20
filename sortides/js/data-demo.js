@@ -507,7 +507,7 @@ window.createDemoStore = function () {
       if (!isAdmin()) deny('Només per a l’administració.');
       const sinceOf = { u1: '2024-03-12T10:00:00Z', u2: '2025-05-02T18:20:00Z', u3: '2026-11-28T09:10:00Z', u4: '2025-09-14T20:45:00Z' };
       return wait(S.users.map((u) => ({ ...u, rides: S.rides.filter((r) => r.organizerId === u.id).length, signups: S.rides.filter((r) => r.participants.includes(u.id)).length,
-        since: u.since || sinceOf[u.id] || new Date(Date.now() - 3 * 864e5).toISOString(), lastSignIn: u.id === S.session ? new Date().toISOString() : new Date(Date.now() - (u.id.charCodeAt(1) % 9 + 1) * 864e5).toISOString() }))
+        since: u.since || sinceOf[u.id] || new Date(Date.now() - 3 * 864e5).toISOString(), lastSignIn: u.id === S.session ? new Date().toISOString() : new Date(Date.now() - (u.id.charCodeAt(1) % 9 + 1) * 864e5).toISOString(), mfa: !!(S.mfa || {})[u.id] }))
         .sort((a, b) => a.username.localeCompare(b.username)));
     },
     async adminRides() { if (!isAdmin()) deny('No permès.'); return wait(S.rides.filter((r) => (r.reviewStatus || 'published') === 'published').map(mapRide).sort((a, b) => new Date(b.date) - new Date(a.date))); },
@@ -577,6 +577,21 @@ window.createDemoStore = function () {
       S.rides.forEach((r) => { r.participants = r.participants.filter((p) => p !== id); r.comments = r.comments.filter((c) => c.userId !== id); if (r.organizerId === id) r.organizerId = null; });
       logAdd('user_delete', 'user', id, u.username);
       S.users = S.users.filter((x) => x.id !== id); save(); return wait();
+    },
+    async adminMfaReset(id) {
+      if (!isAdmin()) deny('Només per a l’administració.');
+      const u = S.users.find((x) => x.id === id); if (S.mfa) delete S.mfa[id];
+      logAdd('mfa_reset', 'user', id, u?.username || id); save(); return wait();
+    },
+    async adminMedalsOverview(year) {
+      if (!isAdmin()) deny('Només per a l’administració.');
+      const out = [];
+      for (const u of S.users.filter((x) => !x.blocked)) {
+        const ms = ((await this.userMedals(u.username, year)) || {}).medals || [];
+        out.push({ id: u.id, username: u.username, name: u.name, earned: ms.filter((m) => m.earned).length,
+          medals: Object.fromEntries(ms.map((m) => [m.code, { goal: m.goal, progress: m.progress, earned: !!m.earned, override: m.override || null }])) });
+      }
+      return out.sort((a, b) => b.earned - a.earned || a.username.localeCompare(b.username));
     },
     async adminSetUser(id, patch) {
       if (!isAdmin() || id === S.session) deny('No permès.');
