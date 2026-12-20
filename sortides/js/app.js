@@ -128,6 +128,10 @@ function errText(e) {
   const code = String(e?.code || '');
   console.error(e);
   // Errors de Supabase Auth (registre i entrada): es miren pel codi, que és més fiable que el text
+  if (code === 'mfa_verification_failed' || code === 'mfa_challenge_expired' || /invalid totp|totp code|challenge.*expired/i.test(m)) return 'El codi no és correcte o ja ha caducat. Espera que l’app en mostri un de nou i torna-ho a provar.';
+  if (code === 'insufficient_aal' || /aal2/i.test(m)) return 'Per fer això has d’haver entrat amb el codi de verificació. Surt del compte i torna a entrar.';
+  if (/mfa.*(disabled|not enabled)|enroll.*disabled/i.test(m) || code === 'mfa_totp_enroll_not_enabled') return 'La verificació en dos passos no està activada al projecte de Supabase (Authentication > Multi-Factor > TOTP).';
+  if (code === 'too_many_enrolled_mfa_factors') return 'Hi ha massa intents d’activació a mitges. Torna-ho a provar d’aquí a uns minuts.';
   if (/error sending|sending (confirmation|recovery|magic)/i.test(m) || code === 'smtp_error') return 'No hem pogut enviar el correu de confirmació. Torna-ho a provar d’aquí a uns minuts. Si continua passant, escriu-nos.';
   if (/database error saving new user/i.test(m)) return 'No s’ha pogut crear el compte. Prova amb un altre nom d’usuari i, si continua passant, escriu-nos.';
   if (code === 'email_address_invalid' || /email address .* is invalid|invalid format/i.test(m)) return 'Aquest correu no és vàlid. Revisa’l o fes-ne servir un altre.';
@@ -2323,12 +2327,14 @@ async function account(my) {
         <div class="prov-checks">${PROV.map((p) => `<label class="check"><input type="checkbox" name="nProv" value="${esc(p)}" ${(ME.notifyProvinces || []).includes(p) ? 'checked' : ''}>${p}</label>`).join('')}</div></fieldset>
       <div class="formactions"><button class="btn" type="submit" id="nSave">Desa els avisos</button></div>
     </form>
+    ${ME.role === 'admin' ? '<section class="formcard" id="mfaBox"><h2 class="section-title">🔐 Verificació en dos passos</h2><p class="muted">Carregant…</p></section>' : ''}
     <section class="formcard danger-zone">
       <h2 class="section-title">Esborra el compte</h2>
       <p>Si esborres el compte, se suprimeixen de manera definitiva el teu nom, el correu, les inscripcions i els comentaris. Les sortides que hagis organitzat es mantenen, sense el teu nom, perquè l’administració les pugui reassignar. Aquesta acció no es pot desfer.</p>
       <button class="btn danger" id="pDel">Esborra el meu compte</button>
     </section></div>`;
   loadMedals(ME.username, my);
+  paintMfa();
   const userOk = wireUsername(ME.username);
   $('#pPass')?.addEventListener('click', () => openNewPassword());
   $('#pf').addEventListener('submit', (e) => {
@@ -2400,6 +2406,122 @@ function confirmDlg(text, okLabel) {
     $('#cNo').onclick = () => fin(false); $('#cYes').onclick = () => fin(true); dlg.onclose = () => fin(false);
     dlg.showModal();
   });
+}
+/* ---------------- Verificació en dos passos (administració) ----------------
+   Si el compte la té activada, després de la contrasenya es demana el codi de 6 xifres.
+   Sense el codi, la base de dades no el tracta com a administració (migracio-dos-passos.sql). */
+let mfaP = null;
+function ensureMfa() {
+  if (!store.mfaState) return Promise.resolve(true);
+  if (mfaP) return mfaP;
+  mfaP = (async () => {
+    let st;
+    try { st = await store.mfaState(); } catch (e) { return true; }
+    if (!st.need) return true;
+    const okCode = await askMfaCode(st.factorId);
+    if (!okCode) { await store.signOut().catch(() => null); ME = null; toast('No has entrat: cal el codi de verificació.'); }
+    return okCode;
+  })().finally(() => { mfaP = null; });
+  return mfaP;
+}
+const mfaCodeField = (id) => `<div class="field"><label for="${id}">Codi de 6 xifres</label><input type="text" id="${id}" class="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]{6,7}" required></div>`;
+function askMfaCode(factorId) {
+  return new Promise((res) => {
+    dlg.onclose = null;
+    dlg.innerHTML = `<div class="dlg"><h2>🔐 Codi de verificació</h2>
+      <p>Obre l’app d’autenticació del mòbil i escriu el codi de <b>Gravel Catalunya</b>.</p>
+      <form id="mfaF" novalidate>${mfaCodeField('mfaCode')}<p class="err" id="mErr" hidden></p>
+      ${DEMO ? '<p class="hint">Demostració: el codi és 123456.</p>' : ''}
+      <div class="row"><button type="button" class="btn ghost" id="mNo">Cancel·la i surt</button><button class="btn" type="submit">Verifica</button></div></form></div>`;
+    let done = false, tries = 0;
+    const fin = (v) => { if (done) return; done = true; dlg.onclose = null; if (dlg.open) dlg.close(); res(v); };
+    const err = (t) => { $('#mErr').textContent = t; $('#mErr').hidden = false; };
+    $('#mNo').onclick = () => fin(false);
+    $('#mfaF').addEventListener('submit', async (e) => {
+      e.preventDefault(); $('#mErr').hidden = true;
+      const code = $('#mfaCode').value.replace(/\s/g, '');
+      if (!/^\d{6}$/.test(code)) { err('Escriu les 6 xifres del codi.'); return; }
+      const b = e.submitter || $('#mfaF button[type=submit]'); b.disabled = true;
+      try { await store.mfaVerify(factorId, code); fin(true); }
+      catch (ex) {
+        tries += 1;
+        if (tries >= 5) { fin(false); return; }
+        err(errText(ex)); $('#mfaCode').select();
+      } finally { if (b.isConnected) b.disabled = false; }
+    });
+    dlg.onclose = () => fin(false);
+    dlg.showModal(); setTimeout(() => $('#mfaCode')?.focus(), 60);
+  });
+}
+// Imatge del codi QR: Supabase el dona com a SVG (a vegades sense codificar); es torna a codificar perquè es vegi sempre
+function qrSrc(qr) {
+  let raw = String(qr || '');
+  if (/^data:image\/svg\+xml/i.test(raw)) {
+    raw = raw.replace(/^data:image\/svg\+xml(;[^,]*)?,/i, '');
+    if (/^%3C/i.test(raw)) { try { raw = decodeURIComponent(raw); } catch (e) { return ''; } }
+  }
+  if (!/^\s*<svg[\s>]/i.test(raw)) return '';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(raw);
+}
+async function paintMfa() {
+  const box = $('#mfaBox'); if (!box) return;
+  let st = null;
+  try { st = await store.mfaState(); } catch (e) { /* res */ }
+  if (!$('#mfaBox')) return;
+  const head = '<h2 class="section-title">🔐 Verificació en dos passos</h2>';
+  if (!st) { box.innerHTML = `${head}<p class="muted">Ara mateix no s’ha pogut consultar. Torna-ho a provar d’aquí a una estona.</p>`; return; }
+  box.innerHTML = st.enrolled
+    ? `${head}<p><span class="wchip live">✓ Activada</span></p>
+      <p class="muted">Cada cop que entris, després de la contrasenya et demanarem el codi de l’app d’autenticació. Sense el codi, la base de dades no deixa fer cap acció d’administració, encara que algú sàpiga la teva contrasenya.</p>
+      <div class="formactions"><button type="button" class="btn ghost" id="mfaOff">Desactiva-la</button></div>`
+    : `${head}<p class="muted">Protegeix el compte d’administració: a més de la contrasenya, caldrà un codi de 6 xifres que canvia cada 30 segons, de l’app d’autenticació del mòbil (Google Authenticator, Microsoft Authenticator, 1Password, Bitwarden…).</p>
+      <p class="hint">Si algun dia perds el mòbil, una altra persona administradora la pot desactivar des de Supabase (instruccions a <code>migracio-dos-passos.sql</code>).</p>
+      <div class="formactions"><button type="button" class="btn" id="mfaOn">Activa-la</button></div>`;
+  $('#mfaOn')?.addEventListener('click', startMfa);
+  $('#mfaOff')?.addEventListener('click', async () => {
+    if (!(await confirmDlg('El compte d’administració tornarà a quedar protegit només amb la contrasenya.', 'Desactiva-la'))) return;
+    try {
+      const f = await store.mfaFactor();
+      if (f) await store.mfaDisable(f.id);
+      toast('Verificació en dos passos desactivada.');
+    } catch (e) { toast(errText(e)); }
+    paintMfa();
+  });
+}
+async function startMfa() {
+  let en;
+  try { en = await store.mfaEnroll(); } catch (e) { toast(errText(e)); return; }
+  const src = qrSrc(en.qr);
+  dlg.onclose = null;
+  dlg.innerHTML = `<div class="dlg mfa-dlg"><h2>Activa la verificació en dos passos</h2>
+    <p><b>1.</b> Obre l’app d’autenticació del mòbil, tria «Afegeix un compte» i escaneja aquest codi:</p>
+    ${src ? `<img class="mfa-qr" src="${esc(src)}" alt="Codi QR per afegir Gravel Catalunya a l’app d’autenticació" width="190" height="190">` : ''}
+    <p class="hint">Si no el pots escanejar, escriu aquesta clau a l’app:<br><code class="mfa-secret">${esc(String(en.secret).replace(/(.{4})/g, '$1 ').trim())}</code></p>
+    <p><b>2.</b> Escriu el codi de 6 xifres que et mostra l’app:</p>
+    <form id="mfaE" novalidate>${mfaCodeField('mfaNew')}<p class="err" id="mErr" hidden></p>
+    ${DEMO ? '<p class="hint">Demostració: el codi és 123456.</p>' : ''}
+    <div class="row"><button type="button" class="btn ghost" id="mNo">Cancel·la</button><button class="btn" type="submit">Activa</button></div></form></div>`;
+  let done = false;
+  const fin = async (okDone) => {
+    if (done) return; done = true; dlg.onclose = null; if (dlg.open) dlg.close();
+    if (!okDone) await store.mfaCancel(en.factorId);
+    paintMfa();
+  };
+  $('#mNo').onclick = () => fin(false);
+  dlg.onclose = () => fin(false);
+  $('#mfaE').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('#mErr').hidden = true;
+    const code = $('#mfaNew').value.replace(/\s/g, '');
+    if (!/^\d{6}$/.test(code)) { $('#mErr').textContent = 'Escriu les 6 xifres del codi.'; $('#mErr').hidden = false; return; }
+    const b = e.submitter || $('#mfaE button[type=submit]'); b.disabled = true;
+    try {
+      await store.mfaVerify(en.factorId, code);
+      toast('Verificació en dos passos activada. La propera vegada que entris et demanarem el codi.');
+      fin(true);
+    } catch (ex) { $('#mErr').textContent = errText(ex); $('#mErr').hidden = false; $('#mfaNew').select(); }
+    finally { if (b.isConnected) b.disabled = false; }
+  });
+  dlg.showModal(); setTimeout(() => $('#mfaNew')?.focus(), 60);
 }
 function field(id, label, type, extra = '') {
   return `<div class="field"><label for="${id}">${label}</label><input type="${type}" id="${id}" ${extra}></div>`;
@@ -2958,6 +3080,7 @@ async function init() {
   store.onAuth(async (ev) => {
     if (ev === 'INITIAL_SESSION' || ev === 'TOKEN_REFRESHED') return;
     if (ev === 'PASSWORD_RECOVERY') openNewPassword();
+    if (ev === 'SIGNED_IN' && !(await ensureMfa())) return;
     const before = ME ? `${ME.id}|${ME.role}|${ME.blocked}` : '';
     let next = null;
     try { next = await store.me(); } catch (e) { next = ME; }
@@ -2970,6 +3093,7 @@ async function init() {
   });
   ridesEarly = store.listRides().then((v) => ({ v, t: Date.now() }), (e) => ({ e, t: Date.now() }));
   try { ME = await store.me(); } catch (e) { ME = null; }
+  if (ME && !(await ensureMfa())) ME = null;
   if (/[?&](code|error)=/.test(location.search)) setTimeout(() => history.replaceState(null, '', location.pathname + location.hash), 1500);
   // Enrere i endavant: amb l’adreça curta no sempre hi ha «hashchange», per això també s’escolta «popstate»
   const onNav = () => { if (location.href !== lastHref) route(); };

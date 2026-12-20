@@ -88,6 +88,31 @@ window.createSupabaseStore = function (cfg) {
     },
     async setPassword(password) { ok(await sb.auth.updateUser({ password })); },
     async signOut() { await sb.auth.signOut(); },
+    // Verificació en dos passos (TOTP). «need» = cal el codi per completar l'entrada.
+    async mfaState() {
+      const { data, error } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error || !data) return { enrolled: false, need: false, factorId: null };
+      const { data: { session } } = await sb.auth.getSession();
+      const f = (session?.user?.factors || []).find((x) => x.factor_type === 'totp' && x.status === 'verified');
+      return { enrolled: data.nextLevel === 'aal2', need: data.currentLevel === 'aal1' && data.nextLevel === 'aal2', factorId: f?.id || null };
+    },
+    async mfaFactor() {
+      const f = ok(await sb.auth.mfa.listFactors());
+      return (f.totp || []).find((x) => x.status === 'verified') || null;
+    },
+    async mfaEnroll() {
+      // Els intents d'activació que es van deixar a mitges es netegen abans de començar
+      const f = ok(await sb.auth.mfa.listFactors());
+      for (const x of (f.all || [])) if (x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id }).catch(() => null);
+      const d = ok(await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Gravel Catalunya', friendlyName: `Gravel Catalunya ${new Date().toISOString().slice(0, 10)} ${Math.random().toString(36).slice(2, 6)}` }));
+      return { factorId: d.id, qr: d.totp?.qr_code || '', secret: d.totp?.secret || '' };
+    },
+    async mfaVerify(factorId, code) {
+      if (!factorId) { const f = ok(await sb.auth.mfa.listFactors()); factorId = (f.totp || []).find((x) => x.status === 'verified')?.id; }
+      ok(await sb.auth.mfa.challengeAndVerify({ factorId, code }));
+    },
+    async mfaCancel(factorId) { if (factorId) await sb.auth.mfa.unenroll({ factorId }).catch(() => null); },
+    async mfaDisable(factorId) { ok(await sb.auth.mfa.unenroll({ factorId })); await sb.auth.refreshSession().catch(() => null); },
 
     async listRides() {
       const since = new Date(Date.now() - PAST_DAYS * 864e5).toISOString();

@@ -96,6 +96,7 @@ window.createDemoStore = function () {
   }
 
   let S;
+  let mfaPassed = true;   // en memòria; com a Supabase, en recarregar la pàgina la sessió verificada es manté
   try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch (e) { S = seed(); }
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -206,7 +207,7 @@ window.createDemoStore = function () {
   return {
     mode: 'demo',
     demoAccounts: () => S.users.map((u) => ({ ...u })),
-    async demoSignIn(id) { S.session = id; save(); emit('SIGNED_IN'); },
+    async demoSignIn(id) { S.session = id; mfaPassed = false; save(); emit('SIGNED_IN'); },
     resetDemo() { S = seed(); save(); emit('SIGNED_OUT'); },
     async me() { const u = current(); return wait(u ? { notifyProvinces: [], notifyComments: true, ...u, since: u.since || '2024-03-12T10:00:00Z' } : null); },
     onAuth(cb) { listeners.push(cb); },
@@ -240,7 +241,25 @@ window.createDemoStore = function () {
     },
     async resetPassword() { return wait(); },
     async setPassword() { return wait(); },
-    async signOut() { S.session = null; save(); emit('SIGNED_OUT'); },
+    async signOut() { S.session = null; mfaPassed = false; save(); emit('SIGNED_OUT'); },
+    // Verificació en dos passos simulada: el codi de la demostració és 123456
+    async mfaState() {
+      const on = !!(S.session && (S.mfa || {})[S.session]);
+      return { enrolled: on, need: on && !mfaPassed, factorId: on ? 'demo' : null };
+    },
+    async mfaFactor() { return S.session && (S.mfa || {})[S.session] ? { id: 'demo' } : null; },
+    async mfaEnroll() {
+      const qr = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges"><rect width="21" height="21" fill="#fff"/>' +
+        Array.from({ length: 21 * 21 }, (_, i) => ((i * 7919 + (i >> 3) * 31) % 5 < 2 ? `<rect x="${i % 21}" y="${Math.floor(i / 21)}" width="1" height="1"/>` : '')).join('') + '</svg>';
+      return wait({ factorId: 'demo-new', qr, secret: 'JBSWY3DPEHPK3PXP' });
+    },
+    async mfaVerify(factorId, code) {
+      if (code !== '123456') { const e = new Error('Invalid TOTP code entered'); e.code = 'mfa_verification_failed'; throw e; }
+      if (factorId === 'demo-new') { S.mfa = { ...(S.mfa || {}), [S.session]: true }; save(); }
+      mfaPassed = true; emit('MFA_CHALLENGE_VERIFIED'); return wait();
+    },
+    async mfaCancel() { return wait(); },
+    async mfaDisable() { if (S.mfa) delete S.mfa[S.session]; save(); return wait(); },
 
     async listRides() { return wait(S.rides.filter(isPublic).map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
     async moderation() { return wait(S.rides.filter((r) => !isPublic(r)).map(mapRide).sort((a, b) => new Date(a.date) - new Date(b.date))); },
