@@ -52,7 +52,7 @@
         ${r.start_place || facts ? `<p class="ride-meta">${esc([r.start_place, facts].filter(Boolean).join(' · '))}</p>` : ''}
         <div class="ride-foot">
           <span class="lvl" style="--c:${LEVC[lv]}"><span class="bars" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i${i <= lv ? ' class="on"' : ''}></i>`).join('')}</span>${LEV[lv]}</span>
-          <span class="who">${n ? `${num(n)} ${n === 1 ? 'inscrit/a' : 'inscrits/es'}` : 'Sigues el primer/a!'}</span>
+          <span class="who">${n ? `${num(n)} ${n === 1 ? 'inscrit/a' : 'inscrits/es'}` : 'Sigues la primera persona!'}</span>
         </div>
       </div></a>`;
   };
@@ -60,6 +60,29 @@
     box.setAttribute('aria-busy', 'false');
     box.innerHTML = `<div class="ride-empty"><p>${msg}</p><a href="sortides/">Obre l'app de sortides →</a></div>`;
   };
+  // Dades estructurades (schema.org/Event) perquè els cercadors mostrin les properes sortides
+  function seoEvents(rides) {
+    try {
+      const ev = rides.map((r) => ({
+        '@type': 'Event', name: String(r.title).slice(0, 120),
+        startDate: new Date(r.date).toISOString(),
+        ...(r.end_day && /^\d{4}-\d{2}-\d{2}$/.test(r.end_day) ? { endDate: r.end_day } : {}),
+        eventStatus: 'https://schema.org/EventScheduled',
+        eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+        isAccessibleForFree: true,
+        location: { '@type': 'Place', name: String(r.start_place || r.province || 'Catalunya').slice(0, 120),
+          address: { '@type': 'PostalAddress', addressRegion: String(r.province || ''), addressCountry: 'ES' } },
+        organizer: { '@type': 'Organization', name: 'Gravel Catalunya', url: 'https://www.gravelcatalunya.com/' },
+        offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR', availability: 'https://schema.org/InStock', url: `https://www.gravelcatalunya.com/sortides/sortida-${r.slug}` },
+        url: `https://www.gravelcatalunya.com/sortides/sortida-${r.slug}`,
+        ...(r.image_path && IMG.test(r.image_path) ? { image: [`${base}/storage/v1/object/public/ride-images/${r.image_path}`] } : {}),
+      }));
+      let tag = document.getElementById('ld-sortides');
+      if (!tag) { tag = document.createElement('script'); tag.type = 'application/ld+json'; tag.id = 'ld-sortides'; document.head.appendChild(tag); }
+      // JSON.stringify i «<» escapat: cap text de les sortides pot tancar l'etiqueta
+      tag.textContent = JSON.stringify({ '@context': 'https://schema.org', '@graph': ev }).replace(/</g, '\\u003c');
+    } catch (e) { /* res: les dades estructurades són opcionals */ }
+  }
   async function load() {
     if (!base) return;
     try {
@@ -77,6 +100,7 @@
       box.setAttribute('aria-busy', 'false');
       if (!rides.length) return fallback('Ara mateix no hi ha cap sortida prevista. Torna-hi aviat o crea\'n una de nova!');
       box.innerHTML = html;
+      seoEvents(rides);
     } catch (e) {
       if (!last) fallback('No s\'han pogut carregar les sortides.');
     }

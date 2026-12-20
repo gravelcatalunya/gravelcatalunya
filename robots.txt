@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
+Disallow: /sortides/supabase/
+Disallow: /sortides/eines/
+Disallow: /eines-web/
 
 Sitemap: https://www.gravelcatalunya.com/sitemap.xml
