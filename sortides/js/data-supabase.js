@@ -105,7 +105,7 @@ window.createSupabaseStore = function (cfg) {
       const f = ok(await sb.auth.mfa.listFactors());
       for (const x of (f.all || [])) if (x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id }).catch(() => null);
       const d = ok(await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Gravel Catalunya', friendlyName: `Gravel Catalunya ${new Date().toISOString().slice(0, 10)} ${Math.random().toString(36).slice(2, 6)}` }));
-      return { factorId: d.id, qr: d.totp?.qr_code || '', secret: d.totp?.secret || '' };
+      return { factorId: d.id, qr: d.totp?.qr_code || '', secret: d.totp?.secret || '', uri: d.totp?.uri || '' };
     },
     async mfaVerify(factorId, code) {
       if (!factorId) { const f = ok(await sb.auth.mfa.listFactors()); factorId = (f.totp || []).find((x) => x.status === 'verified')?.id; }

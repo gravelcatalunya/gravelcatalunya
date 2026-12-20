@@ -2455,13 +2455,17 @@ function askMfaCode(factorId) {
 }
 // Imatge del codi QR: Supabase el dona com a SVG (a vegades sense codificar); es torna a codificar perquè es vegi sempre
 function qrSrc(qr) {
-  let raw = String(qr || '');
+  const orig = String(qr || '').trim();
+  let raw = orig;
   if (/^data:image\/svg\+xml/i.test(raw)) {
-    raw = raw.replace(/^data:image\/svg\+xml(;[^,]*)?,/i, '');
-    if (/^%3C/i.test(raw)) { try { raw = decodeURIComponent(raw); } catch (e) { return ''; } }
+    const b64 = /^data:image\/svg\+xml[^,]*;base64,/i.test(raw);
+    raw = raw.replace(/^data:image\/svg\+xml[^,]*,/i, '');
+    try { raw = b64 ? atob(raw) : (/%3C/i.test(raw.slice(0, 40)) ? decodeURIComponent(raw) : raw); } catch (e) { raw = ''; }
   }
-  if (!/^\s*<svg[\s>]/i.test(raw)) return '';
-  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(raw);
+  const k = raw.search(/<svg[\s>]/i);           // pot començar amb <?xml …?> o espais
+  if (k >= 0) return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(raw.slice(k));
+  if (/^data:image\/(png|gif|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(orig)) return orig;
+  return '';
 }
 async function paintMfa() {
   const box = $('#mfaBox'); if (!box) return;
@@ -2495,7 +2499,8 @@ async function startMfa() {
   dlg.onclose = null;
   dlg.innerHTML = `<div class="dlg mfa-dlg"><h2>Activa la verificació en dos passos</h2>
     <p><b>1.</b> Obre l’app d’autenticació del mòbil, tria «Afegeix un compte» i escaneja aquest codi:</p>
-    ${src ? `<img class="mfa-qr" src="${esc(src)}" alt="Codi QR per afegir Gravel Catalunya a l’app d’autenticació" width="190" height="190">` : ''}
+    ${src ? `<img class="mfa-qr" id="mfaQr" src="${esc(src)}" alt="Codi QR per afegir Gravel Catalunya a l’app d’autenticació" width="190" height="190">` : ''}
+    ${/^otpauth:\/\/totp\//.test(en.uri || '') ? `<p class="hint">Si fas servir aquest mateix mòbil: <a href="${esc(en.uri)}">obre-ho directament a l’app d’autenticació</a>.</p>` : ''}
     <p class="hint">Si no el pots escanejar, escriu aquesta clau a l’app:<br><code class="mfa-secret">${esc(String(en.secret).replace(/(.{4})/g, '$1 ').trim())}</code></p>
     <p><b>2.</b> Escriu el codi de 6 xifres que et mostra l’app:</p>
     <form id="mfaE" novalidate>${mfaCodeField('mfaNew')}<p class="err" id="mErr" hidden></p>
@@ -2509,6 +2514,7 @@ async function startMfa() {
   };
   $('#mNo').onclick = () => fin(false);
   dlg.onclose = () => fin(false);
+  $('#mfaQr')?.addEventListener('error', () => { $('#mfaQr').hidden = true; });
   $('#mfaE').addEventListener('submit', async (e) => {
     e.preventDefault(); $('#mErr').hidden = true;
     const code = $('#mfaNew').value.replace(/\s/g, '');
