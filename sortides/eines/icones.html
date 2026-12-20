@@ -1,52 +1,143 @@
 <!doctype html>
 <html lang="ca"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Icones de l’app</title>
 <style>
   body{margin:0;font-family:system-ui,sans-serif;background:#F4F6F7;color:#14161D;padding:24px}
-  main{max-width:720px;margin:0 auto}
+  main{max-width:860px;margin:0 auto}
   h1{font-size:1.5rem;margin:0 0 8px}
-  p{line-height:1.6;color:#475569}
-  .row{display:flex;flex-wrap:wrap;gap:16px;margin:20px 0}
-  figure{margin:0;background:#fff;border:1px solid #DDE3E7;border-radius:14px;padding:12px;text-align:center}
-  canvas{display:block;width:120px;height:120px;border-radius:12px;margin-bottom:8px}
-  a{display:inline-block;background:#00BAAD;color:#0A0E17;font-weight:800;text-decoration:none;padding:8px 12px;border-radius:10px;font-size:.85rem}
+  h2{font-size:1.05rem;margin:28px 0 10px}
+  p{line-height:1.6;color:#475569;margin:0 0 10px}
+  .ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 20px;background:#fff;border:1px solid #DDE3E7;border-radius:16px;padding:16px;margin:16px 0}
+  .ctl label{display:grid;gap:6px;font-weight:700;font-size:.85rem}
+  .ctl input[type=text]{padding:8px 10px;border:1px solid #CBD5E1;border-radius:10px;font:inherit}
+  .ctl .inl{display:flex;align-items:center;gap:8px;font-weight:600}
+  .ctl output{font-weight:400;color:#64748B}
+  button{background:#14161D;color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:800;cursor:pointer}
+  .home{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-end;padding:28px;border-radius:20px;background:linear-gradient(160deg,#3B4A7A,#1C2233 60%,#2A2E22)}
+  .app{display:grid;justify-items:center;gap:8px;color:#fff;font-size:15px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+  .app img{display:block;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+  .row{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0}
+  figure{margin:0;background:#fff;border:1px solid #DDE3E7;border-radius:14px;padding:12px;text-align:center;font-size:.8rem;color:#64748B}
+  figure canvas{display:block;width:128px;height:128px;margin:0 auto 8px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 50%/16px 16px;border-radius:8px}
+  figure a{display:inline-block;margin-top:6px;background:#00BAAD;color:#0A0E17;font-weight:800;text-decoration:none;padding:8px 12px;border-radius:10px;font-size:.82rem}
   .err{color:#B3261E;font-weight:700}
 </style></head>
 <body><main>
 <h1>Icones de l’app instal·lable</h1>
-<p>Aquesta pàgina fa les icones a partir del logotip de la web. Descarrega les quatre imatges i puja-les a la carpeta <code>icons/</code> de l’app, amb aquests mateixos noms. Només cal fer-ho una vegada.</p>
-<p>Logotip: <input id="src" value="/img/logo.png" size="34"> <button id="go">Torna-ho a fer</button></p>
+<p>Aquesta pàgina fa les icones a partir del logotip: el fons agafa el turquesa del mateix logo, amb un degradat suau, i el logo ocupa gairebé tota la icona. Ajusta-ho si cal, descarrega les imatges i puja-les a la carpeta <code>icons/</code> de l’app, amb aquests mateixos noms.</p>
+
+<div class="ctl">
+  <label>Logotip <input type="text" id="src" value="/img/logo.png"></label>
+  <label>Mida del logo <span class="inl"><input type="range" id="scale" min="70" max="100" value="92"><output id="scaleO">92 %</output></span></label>
+  <label>Color del fons <span class="inl"><input type="color" id="bg"><input type="checkbox" id="auto" checked> automàtic (del logo)</span></label>
+  <label>Degradat <span class="inl"><input type="checkbox" id="grad" checked> llum suau a dalt</span></label>
+  <div><button id="go" type="button">Torna-ho a fer</button></div>
+</div>
 <p class="err" id="err" hidden></p>
+
+<h2>Així es veurà al mòbil</h2>
+<div class="home" id="home"></div>
+
+<h2>Fitxers per a la carpeta <code>icons/</code></h2>
 <div class="row" id="out"></div>
 </main>
 <script>
+// round: radi de les cantonades (0 = quadrada; iOS i Android ja l'arrodoneixen ells)
+// fit: part de la icona que pot ocupar el logo (les «maskable» han de deixar marge perquè Android les retalla en cercle)
 const SPECS = [
-  { name: 'icon-192.png', size: 192, bg: '#1E212B', scale: 0.82, round: 0.22 },
-  { name: 'icon-512.png', size: 512, bg: '#1E212B', scale: 0.82, round: 0.22 },
-  { name: 'icon-maskable-512.png', size: 512, bg: '#1E212B', scale: 0.62, round: 0 },
-  { name: 'apple-touch-icon.png', size: 180, bg: '#1E212B', scale: 0.78, round: 0 },
+  { name: 'icon-192.png', size: 192, round: 0.225, fit: 1 },
+  { name: 'icon-512.png', size: 512, round: 0.225, fit: 1 },
+  { name: 'icon-maskable-512.png', size: 512, round: 0, fit: 0.8 },
+  { name: 'apple-touch-icon.png', size: 180, round: 0, fit: 1 },
 ];
-function draw() {
-  const out = document.getElementById('out'), err = document.getElementById('err');
-  out.innerHTML = ''; err.hidden = true;
-  const img = new Image();
-  img.onload = () => SPECS.forEach((s) => {
+const $ = (id) => document.getElementById(id);
+let img = null;
+
+// Color dominant del logo (sense el blanc, el negre ni els píxels transparents)
+function logoColor(im) {
+  const c = document.createElement('canvas'), n = 64; c.width = c.height = n;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, n, n);
+  const d = x.getImageData(0, 0, n, n).data, count = new Map();
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, g, b, a] = [d[i], d[i + 1], d[i + 2], d[i + 3]];
+    if (a < 200) continue;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx > 235 && mn > 215) continue;          // blanc (lletres)
+    if (mx < 60) continue;                       // gairebé negre (contorns)
+    if (mx - mn < 25) continue;                  // grisos
+    const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    const e = count.get(k) || { n: 0, r: 0, g: 0, b: 0 };
+    e.n++; e.r += r; e.g += g; e.b += b; count.set(k, e);
+  }
+  let best = null; for (const e of count.values()) if (!best || e.n > best.n) best = e;
+  if (!best) return '#5BBFAE';
+  const h = (v) => Math.round(v / best.n).toString(16).padStart(2, '0');
+  return `#${h(best.r)}${h(best.g)}${h(best.b)}`;
+}
+const shade = (hex, f) => {   // f > 0 aclareix, f < 0 enfosqueix
+  const n = parseInt(hex.slice(1), 16), ch = [n >> 16, (n >> 8) & 255, n & 255];
+  return `rgb(${ch.map((v) => Math.round(f > 0 ? v + (255 - v) * f : v * (1 + f))).join(',')})`;
+};
+// Part del logo que no és transparent, per centrar-lo bé encara que el PNG tingui marges
+function bounds(im) {
+  const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+  const { data, width, height } = x.getImageData(0, 0, c.width, c.height);
+  let x0 = width, y0 = height, x1 = -1, y1 = -1;
+  for (let y = 0; y < height; y++) for (let xx = 0; xx < width; xx++) if (data[(y * width + xx) * 4 + 3] > 16) {
+    if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? { x: 0, y: 0, w: width, h: height } : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+function render() {
+  if (!img) return;
+  const scale = $('scale').value / 100, bg = $('bg').value, grad = $('grad').checked;
+  const bb = bounds(img), out = $('out'), home = $('home');
+  out.innerHTML = ''; home.innerHTML = '';
+  SPECS.forEach((s) => {
     const c = document.createElement('canvas'); c.width = c.height = s.size;
     const x = c.getContext('2d');
-    if (s.round) { const r = s.size * s.round; x.beginPath(); x.roundRect(0, 0, s.size, s.size, r); x.clip(); }
-    x.fillStyle = s.bg; x.fillRect(0, 0, s.size, s.size);
-    const k = Math.min(s.size * s.scale / img.width, s.size * s.scale / img.height);
-    const w = img.width * k, h = img.height * k;
+    if (s.round) { x.beginPath(); x.roundRect(0, 0, s.size, s.size, s.size * s.round); x.clip(); }
+    if (grad) {
+      const g = x.createLinearGradient(0, 0, 0, s.size);
+      g.addColorStop(0, shade(bg, 0.16)); g.addColorStop(0.55, bg); g.addColorStop(1, shade(bg, -0.1));
+      x.fillStyle = g;
+    } else x.fillStyle = bg;
+    x.fillRect(0, 0, s.size, s.size);
+    const box = s.size * s.fit * scale, k = Math.min(box / bb.w, box / bb.h);
+    const w = bb.w * k, h = bb.h * k;
     x.imageSmoothingQuality = 'high';
-    x.drawImage(img, (s.size - w) / 2, (s.size - h) / 2, w, h);
+    x.shadowColor = 'rgba(0,0,0,.18)'; x.shadowBlur = s.size * 0.02; x.shadowOffsetY = s.size * 0.008;
+    x.drawImage(img, bb.x, bb.y, bb.w, bb.h, (s.size - w) / 2, (s.size - h) / 2, w, h);
     const f = document.createElement('figure');
-    const a = document.createElement('a'); a.textContent = 'Descarrega ' + s.name; a.download = s.name;
+    const a = document.createElement('a'); a.textContent = 'Descarrega'; a.download = s.name;
     c.toBlob((b) => { a.href = URL.createObjectURL(b); }, 'image/png');
-    f.append(c, a); out.append(f);
+    f.append(c, document.createTextNode(`${s.name} · ${s.size}×${s.size}`), document.createElement('br'), a); out.append(f);
+    if (s.name === 'icon-512.png') {
+      const p = document.createElement('div'); p.className = 'app';
+      const im = new Image(); im.width = im.height = 120; im.alt = ''; im.src = c.toDataURL(); im.style.borderRadius = '27px';
+      p.append(im, document.createTextNode('Gravel Catalunya')); home.append(p);
+    }
+    if (s.name === 'icon-maskable-512.png') {
+      const p = document.createElement('div'); p.className = 'app';
+      const im = new Image(); im.width = im.height = 96; im.alt = ''; im.src = c.toDataURL(); im.style.borderRadius = '50%';
+      p.append(im, document.createTextNode('Android (rodona)')); home.append(p);
+    }
   });
-  img.onerror = () => { err.textContent = 'No s’ha pogut carregar el logotip. Obre aquesta pàgina des de la vostra web (no des de l’ordinador) o revisa l’adreça.'; err.hidden = false; };
-  img.src = document.getElementById('src').value;
 }
-document.getElementById('go').addEventListener('click', draw);
-draw();
+function load() {
+  $('err').hidden = true;
+  const im = new Image();
+  im.onload = () => { img = im; if ($('auto').checked) $('bg').value = logoColor(im); render(); };
+  im.onerror = () => { $('err').textContent = 'No s’ha pogut carregar el logotip. Obre aquesta pàgina des de la vostra web (no des de l’ordinador) o revisa l’adreça.'; $('err').hidden = false; };
+  im.src = $('src').value;
+}
+$('scale').addEventListener('input', () => { $('scaleO').textContent = `${$('scale').value} %`; render(); });
+$('bg').addEventListener('input', () => { $('auto').checked = false; render(); });
+$('auto').addEventListener('change', () => { if ($('auto').checked && img) $('bg').value = logoColor(img); render(); });
+$('grad').addEventListener('change', render);
+$('go').addEventListener('click', load);
+load();
 </script></body></html>
