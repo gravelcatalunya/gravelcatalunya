@@ -18,9 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       APP_DIR: sortides   # carpeta de l’app dins del repositori ('.' si és a l’arrel)
+      PAGES_KEEP_DAYS: 1  # dies que es conserva la pàgina d’una sortida un cop acabada (1 = s’esborra l’endemà)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 20
       - run: node "$APP_DIR/eines/genera-pagines.mjs" "$APP_DIR"
