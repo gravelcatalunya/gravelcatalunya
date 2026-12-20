@@ -576,6 +576,8 @@ async function home(my, collab = false) {
   // Avantatges: quins blocs es mostren (ho decideix l'administració)
   let av = { events: true, shops: true };
   if (collab) { try { av = { ...av, ...(await store.getSetting('avantatges') || {}) }; } catch (e) { /* per defecte, tots dos visibles */ } }
+  let wxS = { rides: true, events: true };
+  if (collab && isAdmin()) { try { wxS = { ...wxS, ...(await store.getSetting('weather') || {}) }; } catch (e) { /* per defecte, activada */ } }
   if (my !== seq) return;
   const showEv = !collab || av.events !== false || isAdmin(), showSh = collab && (av.shops !== false || isAdmin());
   const avBar = (k, label) => (collab && isAdmin() ? `<div class="avbar${av[k] === false ? ' off' : ''}"><span><b>Bloc ${label}</b> · ${av[k] === false ? `${EYE_OFF} Ocult: només el veu l’administració` : `${EYE} Visible per a tothom`}</span>
@@ -609,7 +611,9 @@ async function home(my, collab = false) {
     </section>
     ${collab && !showEv && !showSh ? '<div class="empty" style="margin-top:18px">Aviat hi trobaràs avantatges per a la comunitat.</div>' : ''}
     <div class="avblock${collab && av.events === false ? ' is-off' : ''}" ${showEv ? '' : 'hidden'}>${avBar('events', 'Esdeveniments')}
-    ${next ? `<a class="feature" href="#sortida-${esc(rideKey(next))}">
+    ${collab && isAdmin() ? `<div class="avbar${wxS.events === false ? ' off' : ''}"><span><b>Previsió meteorològica</b> als esdeveniments · ${wxS.events === false ? `${EYE_OFF} Desactivada` : `${EYE} Es mostra a les fitxes`}</span>
+      <button type="button" class="btn ${wxS.events === false ? '' : 'ghost '}small" id="wxEvToggle">${wxS.events === false ? 'Activa-la' : 'Desactiva-la'}</button></div>` : ''}
+    ${next && !collab ? `<a class="feature" href="#sortida-${esc(rideKey(next))}">
       <div class="pic"><img src="${esc(safeImg(next.image))}" alt="" width="800" height="400" fetchpriority="high" decoding="async"></div>
       <div class="body">
         <span class="pill">${collab ? 'Proper esdeveniment' : 'Propera sortida'}</span>
@@ -629,6 +633,10 @@ async function home(my, collab = false) {
       ${past.length ? `<details class="past"><summary>${collab ? 'Esdeveniments recents' : 'Sortides recents'} (${past.length})</summary><div class="grid">${past.map((r) => rideCard(r, true)).join('')}</div></details>` : ''}
     </section></div>
     ${showSh ? `<section class="shops avblock${av.shops === false ? ' is-off' : ''}" id="establiments" aria-labelledby="shopsH">${avBar('shops', 'Establiments')}<div class="cal-head"><h2 id="shopsH">Establiments</h2></div><div id="shopList"><p class="muted">Carregant…</p></div></section>` : ''}</div>`;
+  $('#wxEvToggle')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await store.setSetting('weather', { ...wxS, events: wxS.events === false }); toast(wxS.events === false ? 'Previsió meteorològica activada als esdeveniments.' : 'Previsió meteorològica desactivada als esdeveniments.'); route(true, true); }
+    catch (err) { toast(errText(err)); }
+  }));
   $$('[data-avtoggle]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
     const k = b.dataset.avtoggle, next = { ...av, [k]: av[k] === false };
     try { await store.setSetting('avantatges', next); toast(next[k] ? 'El bloc ja és visible per a tothom.' : 'Bloc ocult: només el veu l’administració.'); route(true, true); } catch (err) { toast(errText(err)); }
@@ -731,7 +739,7 @@ async function detail(id, my) {
         </div>
       </aside>
       <div class="dmain">
-        ${open && !r.cancelled && !wxOn && isAdmin() ? `<p class="card wx-off">${EYE_OFF} La previsió meteorològica està desactivada per ${r.collab ? 'als esdeveniments' : 'a les sortides socials'}. Només ho veu l’administració. <a href="#administracio-sortides">Canvia-ho</a></p>` : ''}
+        ${open && !r.cancelled && !wxOn && isAdmin() ? `<p class="card wx-off">${EYE_OFF} La previsió meteorològica està desactivada per ${r.collab ? 'als esdeveniments' : 'a les sortides socials'}. Només ho veu l’administració. <a href="${r.collab ? '#avantatges' : '#administracio-sortides'}">Canvia-ho</a></p>` : ''}
         ${open && !r.cancelled && wxOn ? '<details class="card wx" id="wxCard"><summary><h2>Previsió meteorològica</h2><span class="wx-hint">Mostra el temps previst per al dia i l’hora de sortida</span></summary><div id="wxBody"><p class="muted">Carregant la previsió…</p></div></details>' : ''}
         <details class="card fold" id="trkCard" open><summary><h2>Recorregut</h2><span class="wx-hint">Mapa, altimetria i ferm del recorregut</span></summary><div class="fold-body">${r.trackData ? `<div id="trk"></div>${surfaceHTML(r)}` : noGpx}</div></details>
         <div class="card"><h2>La sortida</h2><div class="rich">${cleanRich(r.description)}</div></div>
@@ -1440,7 +1448,8 @@ function admHead(title, sub) {
 async function admin(my, sec = '') {
   if (!isAdmin()) { $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty">Aquesta secció és només per a l’administració.</div></div>`; return; }
   // Pantalla d’inici: ginys amb les xifres clau i la graella d’icones
-  const [users, rides, mod, views, words, status, msgs, medalsOn] = await Promise.all([store.adminUsers().catch(() => []), store.listRides().catch(() => []),
+  let admDenied = null;
+  const [users, rides, mod, views, words, status, msgs, medalsOn] = await Promise.all([store.adminUsers().catch((e) => { admDenied = e; return []; }), store.listRides().catch(() => []),
     store.moderation().catch(() => []), store.allViews().catch(() => ({})), store.listWords().catch(() => []), store.systemStatus().catch(() => null), (store.adminMessages ? store.adminMessages(null, 40) : Promise.resolve([])).catch(() => []), medalsEnabled()]);
   if (my !== seq) return;
   const pending = mod.filter((r) => r.reviewStatus === 'pending').length;
@@ -1457,8 +1466,12 @@ async function admin(my, sec = '') {
   const nUsers = users.length, nBlocked = users.filter((x) => x.blocked).length;
   const issues = status ? statusChecks(status).filter((c) => c.st !== 'ok').length : 0;
   const social = upcoming.filter((r) => !r.collab).length, collabs = upcoming.filter((r) => r.collab).length;
+  setTimeout(() => $('#admRelog')?.addEventListener('click', async () => { await store.signOut(); ME = null; route(); openLogin(); }), 0);
   $('#app').innerHTML = `<div class="wrap">
     <section class="adm-home" aria-label="Administració">
+      ${admDenied && /42501|administraci|permission|No permès/i.test(`${admDenied.code} ${admDenied.message}`) ? `<div class="banner warn adm-denied" role="alert"><b>La base de dades no et reconeix com a administració en aquest dispositiu.</b>
+        Normalment és perquè has activat la verificació en dos passos en un altre dispositiu i aquí la sessió és anterior. Surt i torna a entrar per posar el codi.
+        <button type="button" class="btn small" id="admRelog">Surt i torna a entrar</button></div>` : ''}
       <div class="adm-hello"><span>${hello}, ${esc(ME.username)}</span><h1>Administració</h1>
         <p class="adm-sum">${pending ? `<a href="#administracio-moderacio" class="adm-alert">${pending} ${pending > 1 ? 'sortides pendents' : 'sortida pendent'} de revisió</a>` : 'Tot revisat ✓'}${hidden ? ` · ${hidden} ${hidden > 1 ? 'amagades' : 'amagada'}` : ''}${issues ? ` · <a href="#administracio-estat" class="adm-alert">${issues} ${issues > 1 ? 'avisos' : 'avís'} a Estat</a>` : ''}</p></div>
       <div class="adm-search" role="search">
@@ -1748,8 +1761,8 @@ async function admRides(my, box) {
   const wxRow = (k, label) => `<div class="wx-set-row"><span>${wx[k] !== false ? EYE : EYE_OFF}<b>${label}</b> · ${wx[k] !== false ? 'es mostra' : 'desactivada'}</span>
     <button type="button" class="btn ${wx[k] !== false ? 'ghost ' : ''}small" data-wxset="${k}">${wx[k] !== false ? 'Desactiva-la' : 'Activa-la'}</button></div>`;
   box.innerHTML = `${admHead('Sortides', `${upcoming.length} previstes · ${fmtNum(upcoming.reduce((n, r) => n + r.count, 0))} inscripcions a sortides previstes · ${fmtNum(rides.length)} en total`)}
-    <section class="wx-set" aria-labelledby="wxSetT"><h3 id="wxSetT">Previsió meteorològica a les fitxes</h3>
-      ${wxRow('rides', 'Sortides socials')}${wxRow('events', 'Esdeveniments (Avantatges)')}</section>
+    <section class="wx-set" aria-labelledby="wxSetT"><h3 id="wxSetT" class="sr">Previsió meteorològica</h3>
+      ${wxRow('rides', 'Previsió meteorològica a les sortides socials')}<p class="hint" style="margin:4px 0 0">La dels esdeveniments es canvia a l’apartat <a href="#avantatges">Avantatges</a>.</p></section>
     <div class="adm-tools"><input class="search" id="rq" type="search" placeholder="Cerca per títol, organització o província" value="${esc(ridesQuery)}" aria-label="Cerca sortides"></div>
     <div class="chips adm-chips" role="group" aria-label="Filtra les sortides">${RIDE_FILTERS.map(([k, l, f]) => `<button type="button" class="chip" data-rf="${k}" aria-pressed="${ridesFilter === k}">${l} <span>${rides.filter(f).length}</span></button>`).join('')}</div>
     <p class="adm-count" id="rCount" aria-live="polite"></p>
@@ -2570,8 +2583,7 @@ async function startMfa() {
   dlg.innerHTML = `<div class="dlg mfa-dlg"><h2>Activa la verificació en dos passos</h2>
     <p><b>1.</b> Obre l’app d’autenticació del mòbil, tria «Afegeix un compte» i escaneja aquest codi:</p>
     ${src ? `<img class="mfa-qr" id="mfaQr" src="${esc(src)}" alt="Codi QR per afegir Gravel Catalunya a l’app d’autenticació" width="190" height="190">` : ''}
-    ${/^otpauth:\/\/totp\//.test(en.uri || '') ? `<p class="hint">Si fas servir aquest mateix mòbil: <a href="${esc(en.uri)}">obre-ho directament a l’app d’autenticació</a>.</p>` : ''}
-    <p class="hint">Si no el pots escanejar, escriu aquesta clau a l’app:<br><code class="mfa-secret">${esc(String(en.secret).replace(/(.{4})/g, '$1 ').trim())}</code></p>
+    <p class="hint">Si no el pots escanejar, escriu aquesta clau a l’app:<br><code class="mfa-secret">${esc(String(en.secret).replace(/(.{4})/g, '$1 ').trim())}</code> <button type="button" class="btn ghost small" id="mfaCopy">Copia la clau</button></p>
     <p><b>2.</b> Escriu el codi de 6 xifres que et mostra l’app:</p>
     <form id="mfaE" novalidate>${mfaCodeField('mfaNew')}<p class="err" id="mErr" hidden></p>
     ${DEMO ? '<p class="hint">Demostració: el codi és 123456.</p>' : ''}
@@ -2585,6 +2597,7 @@ async function startMfa() {
   $('#mNo').onclick = () => fin(false);
   dlg.onclose = () => fin(false);
   $('#mfaQr')?.addEventListener('error', () => { $('#mfaQr').hidden = true; });
+  $('#mfaCopy')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(String(en.secret)); toast('Clau copiada. Enganxa-la a l’app d’autenticació que vulguis.'); } catch (e) { toast('No s’ha pogut copiar: selecciona la clau i copia-la a mà.'); } });
   $('#mfaE').addEventListener('submit', async (e) => {
     e.preventDefault(); $('#mErr').hidden = true;
     const code = $('#mfaNew').value.replace(/\s/g, '');

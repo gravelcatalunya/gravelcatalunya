@@ -1577,3 +1577,11 @@ a.bell[aria-current="page"]{background:rgba(255,255,255,.12);border-color:#00BAA
 .wx-off{font-size:.88rem;color:var(--muted)}
 @media (max-width:560px){ .adm-app{max-width:none} .adm-lab{font-size:.64rem;letter-spacing:-.015em;overflow:visible;text-overflow:clip;max-width:none} }
 @media (max-width:370px){ .adm-lab{font-size:.58rem} }
+
+/* Llista de persones/sortides del panell: el nom sempre té espai; les accions, a sota */
+@container admp (min-width:760px){
+  .acard{grid-template-columns:minmax(44px,auto) minmax(240px,1fr) minmax(0,auto);grid-template-areas:"av info meta" "av acts acts"}
+  .ameta{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px 12px;white-space:normal;max-width:420px}
+  .ameta>*{white-space:nowrap}
+}
+.ainfo .aname{overflow-wrap:anywhere}

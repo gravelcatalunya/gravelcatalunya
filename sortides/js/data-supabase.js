@@ -94,26 +94,35 @@ window.createSupabaseStore = function (cfg) {
     async mfaState() {
       const { data, error } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
       if (error || !data) return { enrolled: false, need: false, factorId: null };
-      const { data: { session } } = await sb.auth.getSession();
-      const f = (session?.user?.factors || []).find((x) => x.factor_type === 'totp' && x.status === 'verified');
-      return { enrolled: data.nextLevel === 'aal2', need: data.currentLevel === 'aal1' && data.nextLevel === 'aal2', factorId: f?.id || null };
+      // Els factors es consulten al servidor: si s'ha activat en un altre dispositiu, la sessió d'aquí encara no ho sap
+      let factors = null;
+      try { const u = await sb.auth.getUser(); if (!u.error) factors = u.data?.user?.factors || []; } catch (e) { /* sense xarxa: es fa servir la sessió */ }
+      if (!factors) { const { data: { session } } = await sb.auth.getSession(); factors = session?.user?.factors || []; }
+      const f = factors.find((x) => x.factor_type === 'totp' && x.status === 'verified');
+      return { enrolled: !!f, need: !!f && data.currentLevel !== 'aal2', factorId: f?.id || null };
     },
     async mfaFactor() {
       const f = ok(await sb.auth.mfa.listFactors());
       return (f.totp || []).find((x) => x.status === 'verified') || null;
     },
     async mfaEnroll() {
-      // Els intents d'activació que es van deixar a mitges es netegen abans de començar
-      const f = ok(await sb.auth.mfa.listFactors());
-      for (const x of (f.all || [])) if (x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id }).catch(() => null);
-      const d = ok(await sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Gravel Catalunya', friendlyName: `Gravel Catalunya ${new Date().toISOString().slice(0, 10)} ${Math.random().toString(36).slice(2, 6)}` }));
+      // No s'esborren els intents a mitges (Supabase enviaria un correu de «desactivada» per cada un):
+      // els neteja ell mateix quan se'n verifica un. Només si n'hi ha massa, es netegen i es torna a provar.
+      const enroll = () => sb.auth.mfa.enroll({ factorType: 'totp', issuer: 'Gravel Catalunya', friendlyName: `Gravel Catalunya ${new Date().toISOString().slice(0, 10)} ${Math.random().toString(36).slice(2, 6)}` });
+      let res = await enroll();
+      if (res.error && /too_many|maximum number/i.test(`${res.error.code} ${res.error.message}`)) {
+        const f = ok(await sb.auth.mfa.listFactors());
+        for (const x of (f.all || [])) if (x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id }).catch(() => null);
+        res = await enroll();
+      }
+      const d = ok(res);
       return { factorId: d.id, qr: d.totp?.qr_code || '', secret: d.totp?.secret || '', uri: d.totp?.uri || '' };
     },
     async mfaVerify(factorId, code) {
       if (!factorId) { const f = ok(await sb.auth.mfa.listFactors()); factorId = (f.totp || []).find((x) => x.status === 'verified')?.id; }
       ok(await sb.auth.mfa.challengeAndVerify({ factorId, code }));
     },
-    async mfaCancel(factorId) { if (factorId) await sb.auth.mfa.unenroll({ factorId }).catch(() => null); },
+    async mfaCancel() { /* res: l'intent a mitges no s'esborra (vegeu mfaEnroll) */ },
     async mfaDisable(factorId) { ok(await sb.auth.mfa.unenroll({ factorId })); await sb.auth.refreshSession().catch(() => null); },
 
     async listRides() {
