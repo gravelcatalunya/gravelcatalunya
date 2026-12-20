@@ -2107,9 +2107,9 @@ async function admStatus(my, box) {
    Tot es dibuixa al navegador: no es puja res enlloc fins que la persona la publica. */
 const PROMO_FMT = { post: { w: 1080, h: 1440, label: 'Publicació', sub: '3:4 · 1080 × 1440' }, story: { w: 1080, h: 1920, label: 'Història', sub: '9:16 · 1080 × 1920' } };
 const PROMO_THEMES = {
-  fosc: { name: 'Fosc', bg: '#14161D', bg2: '#232736', ink: '#FFFFFF', muted: '#A6ADBC', hi: '#2EE6D6', card: 'rgba(255,255,255,.07)', cardLine: 'rgba(255,255,255,.12)', pill: '#00BAAD', pillInk: '#0F1B1B', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-white', off: 'rgba(255,255,255,.18)', base: '#0A0E17', wash: 'rgba(10,14,23,.88)' },
-  turquesa: { name: 'Turquesa', bg: '#00BAAD', bg2: '#00968B', ink: '#0F1B1B', muted: 'rgba(15,27,27,.72)', hi: '#0F1B1B', card: 'rgba(255,255,255,.24)', cardLine: 'rgba(15,27,27,.12)', pill: '#14161D', pillInk: '#FFFFFF', cta: '#14161D', ctaInk: '#FFFFFF', topo: '--svg-ink', off: 'rgba(15,27,27,.2)', base: '#00968B', wash: 'rgba(0,186,173,.86)' },
-  clar: { name: 'Clar', bg: '#F4F6F7', bg2: '#FFFFFF', ink: '#14161D', muted: '#596170', hi: '#00857B', card: '#FFFFFF', cardLine: '#DDE3E7', pill: '#14161D', pillInk: '#FFFFFF', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-ink', off: '#DDE3E7', base: '#F4F6F7', wash: 'rgba(248,250,252,.92)' },
+  fosc: { name: 'Fosc', bg: '#14161D', bg2: '#232736', ink: '#FFFFFF', muted: '#A6ADBC', hi: '#2EE6D6', card: 'rgba(255,255,255,.07)', cardLine: 'rgba(255,255,255,.12)', pill: '#00BAAD', pillInk: '#0F1B1B', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-white', off: 'rgba(255,255,255,.18)', base: '#0A0E17', wash: 'rgba(10,14,23,.93)', fade: 'rgba(10,14,23,' },
+  turquesa: { name: 'Turquesa', bg: '#00BAAD', bg2: '#00968B', ink: '#0F1B1B', muted: 'rgba(15,27,27,.72)', hi: '#0F1B1B', card: 'rgba(255,255,255,.24)', cardLine: 'rgba(15,27,27,.12)', pill: '#14161D', pillInk: '#FFFFFF', cta: '#14161D', ctaInk: '#FFFFFF', topo: '--svg-ink', off: 'rgba(15,27,27,.2)', base: '#00968B', wash: 'rgba(0,186,173,.92)', fade: 'rgba(0,186,173,' },
+  clar: { name: 'Clar', bg: '#F4F6F7', bg2: '#FFFFFF', ink: '#14161D', muted: '#596170', hi: '#00857B', card: '#FFFFFF', cardLine: '#DDE3E7', pill: '#14161D', pillInk: '#FFFFFF', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-ink', off: '#DDE3E7', base: '#F4F6F7', wash: 'rgba(248,250,252,.95)', fade: 'rgba(248,250,252,' },
 };
 const PROMO_LEVC = ['#2E9E5B', '#2B76C0', '#D9970F', '#CF4A22', '#14161D'];
 let promo = { kind: 'sortida', id: '', fmt: 'post', theme: 'fosc', zoom: 100, px: 50, py: 50, noPhoto: false, upload: null, showStats: true, showLevel: true, f: {} };
@@ -2183,16 +2183,19 @@ async function drawPromo(cv, item) {
     promo.noPhoto ? null : promoLoadImg(promo.upload || safeImg(item?.image), !promo.upload)]);
   // Fons: topo.jpg de la web amb la mateixa capa de color que fa servir la web.
   // Si no es pot carregar, degradat amb corbes de nivell dibuixades (reserva).
+  // Les corbes queden molt suaus i s'esvaeixen cap a baix, on hi ha el text.
   if (topoJ) {
     x.fillStyle = T.base; x.fillRect(0, 0, W, H);
     promoCover(x, topoJ, 0, 0, W, H, 1, 0.5, 0.5);
     x.fillStyle = T.wash; x.fillRect(0, 0, W, H);
   } else {
-    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, T.bg2); g.addColorStop(1, T.bg);
-    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.fillStyle = T.bg; x.fillRect(0, 0, W, H);
     const topo = await promoLoadImg(promoCssImg(T.topo), false);
-    if (topo) { x.save(); promoCover(x, topo, 0, 0, W, H, 1.25, 0.5, 0.3); x.globalAlpha = 0.6; promoCover(x, topo, 0, 0, W, H, 2.1, 0.2, 0.8); x.restore(); }
+    if (topo) { x.save(); x.globalAlpha = 0.55; promoCover(x, topo, 0, 0, W, H, 1.6, 0.5, 0.2); x.restore(); }
   }
+  const fade = x.createLinearGradient(0, H * 0.3, 0, H);
+  fade.addColorStop(0, `${T.fade}0)`); fade.addColorStop(0.55, `${T.fade}.85)`); fade.addColorStop(1, `${T.fade}1)`);
+  x.fillStyle = fade; x.fillRect(0, 0, W, H);
   const top = story ? 230 : 64, bottom = H - (story ? 280 : 64);
   // Capçalera: logo i etiqueta
   const LH = 128;
