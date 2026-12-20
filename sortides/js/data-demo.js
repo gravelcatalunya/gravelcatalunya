@@ -155,7 +155,27 @@ window.createDemoStore = function () {
     const u = active(); if (!u || u.role !== 'admin') return;
     S.log.push({ id: (S.log.reduce((m, x) => Math.max(m, x.id), 0) || 0) + 1, at: new Date().toISOString(), actor: u.username, action, kind, targetId, label: String(label || '').slice(0, 140), detail });
   };
+  // Notificacions de la demo (a Supabase les crea la base de dades)
+  const notifPush = (userIds, n) => {
+    S.notifs = S.notifs || [];
+    [...new Set(userIds)].forEach((u) => { if (u && !S.users.find((x) => x.id === u)?.blocked) S.notifs.unshift({ id: (S.notifs[0]?.id || 0) + 1, user: u, at: new Date().toISOString(), read: false, info: {}, actor: '', title: '', link: '', ...n }); });
+    S.notifs = S.notifs.filter((x) => Date.now() - new Date(x.at) < 60 * 864e5).slice(0, 500);
+  };
   const isAdmin = () => active()?.role === 'admin';
+  // Notificacions d'exemple per a la demo
+  if (!S.notifs) {
+    S.notifs = []; let id = 0; const ago = (h) => new Date(Date.now() - h * 36e5).toISOString();
+    const fut = S.rides.filter((r) => new Date(r.date) > new Date() && !r.collab && !r.cancelled);
+    const past = S.rides.find((r) => r.comments.length) || S.rides[0];
+    S.users.forEach((u) => {
+      const add = (n) => S.notifs.push({ id: ++id, user: u.id, read: false, info: {}, actor: '', ...n });
+      if (fut[0]) add({ kind: 'new_ride', title: fut[0].title, link: '#sortida-' + fut[0].slug, at: ago(2), info: { province: fut[0].province } });
+      if (fut[1]) add({ kind: 'changed', title: fut[1].title, link: '#sortida-' + fut[1].slug, at: ago(20), info: { place: fut[1].start || '' } });
+      add({ kind: 'comment', title: past.title, actor: u.id === 'u1' ? 'jordi.pedals' : 'martagravel', link: '#sortida-' + past.slug, at: ago(5), info: { text: 'Hi haurà lloc per aparcar a prop del punt de sortida?' } });
+      add({ kind: 'new_shop', title: 'Cafè del Camí', link: '#avantatges', at: ago(50), read: true, info: { benefit: 'Cafè i entrepà per 6 €' } });
+    });
+    S.notifs.sort((a, b) => new Date(b.at) - new Date(a.at));
+  }
 
   const RESERVED = (u) => /(^|[._])(admin|administracio|administrador|moderador|moderacio|suport|oficial|staff|root)([._]|$)/.test(u) || u.replace(/[._]/g, '').includes('gravelcatalunya');
   const demoSurface = (r) => {
@@ -323,6 +343,26 @@ window.createDemoStore = function () {
       if (o.state === 'auto' && !o.adjust) delete S.medalOv[k]; else S.medalOv[k] = o;
       logAdd('medal_set', 'medal', u.id, u.username, { year, code, state }); save(); return wait();
     },
+    async notifCounts() {
+      const me = current(); if (!me) return wait({ all: 0, messages: 0 });
+      const mine = (S.notifs || []).filter((x) => x.user === me.id && !x.read);
+      return wait({ all: mine.length, messages: mine.filter((x) => x.kind === 'message').length });
+    },
+    async notifList(limit = 40) { const me = current(); return wait(me ? (S.notifs || []).filter((x) => x.user === me.id).slice(0, limit).map((x) => ({ ...x })) : []); },
+    async notifRead(ids = null, kind = null) {
+      const me = current(); (S.notifs || []).forEach((x) => { if (x.user === me?.id && (!ids || ids.includes(x.id)) && (!kind || x.kind === kind)) x.read = true; }); save(); return wait();
+    },
+    async medalsCheck() {
+      const me = active(); if (!me || (S.settings || {}).medals?.enabled === false) return wait(0);
+      const y = new Date().getFullYear(), m = await this.userMedals(me.username); if (!m) return 0;
+      S.medalAwards = S.medalAwards || {}; let n = 0;
+      m.medals.filter((x) => x.earned).forEach((x) => { const k = `${me.id}|${y}|${x.code}`; if (!S.medalAwards[k]) { S.medalAwards[k] = 1; n++; notifPush([me.id], { kind: 'medal', title: x.code, link: '#compte', info: { code: x.code, year: y } }); } });
+      if (n) save(); return n;
+    },
+    async myRideMessages(meId) {
+      const mine = new Set(S.rides.filter((r) => r.participants.includes(meId) || r.organizerId === meId).map((r) => r.id));
+      return wait(S.messages.filter((x) => mine.has(x.rideId)).map((x) => { const r = S.rides.find((y) => y.id === x.rideId); return { ...x, slug: r?.slug || '', rideTitle: r?.title || x.rideTitle, rideDate: r?.date || null }; }));
+    },
     async adjustMedal(username, year, code, progress) {
       if (!isAdmin()) deny('No permès.');
       const u = S.users.find((x) => x.username === username); if (!u) deny('Aquest perfil no existeix');
@@ -405,6 +445,7 @@ window.createDemoStore = function () {
       const u = active(), r = S.rides.find((x) => x.id === id);
       if (!u || !(isAdmin() || r.organizerId === u.id)) deny('No permès.');
       if (!!r.cancelled !== !!cancelled) logAdd(cancelled ? 'cancel' : 'uncancel', 'ride', id, r.title, cancelled && reason ? { reason } : {});
+      if (!!r.cancelled !== !!cancelled && new Date(r.date) > new Date()) notifPush(r.participants.filter((p) => p !== u.id), { kind: cancelled ? 'cancelled' : 'reactivated', title: r.title, link: '#sortida-' + r.slug, info: { reason: cancelled ? reason || '' : '' } });
       r.cancelled = cancelled; r.cancelReason = cancelled ? reason || '' : ''; save(); return wait();
     },
     async deleteRide(id) {
@@ -424,7 +465,11 @@ window.createDemoStore = function () {
       checkComment(text, userId);
       const cs = S.rides.find((x) => x.id === rideId).comments; let pid = parentId;
       if (pid) { const p = cs.find((c) => c.id === pid); if (!p) throw new Error('reply_invalid'); if (p.parentId) pid = p.parentId; }
-      cs.push({ id: 'c' + uid(), parentId: pid || null, userId, text, at: new Date().toISOString() }); save(); return wait();
+      cs.push({ id: 'c' + uid(), parentId: pid || null, userId, text, at: new Date().toISOString() });
+      const parentAuthor = pid ? cs.find((c) => c.id === pid)?.userId : null, base = { title: rr.title, actor: nameOf(userId), link: '#sortida-' + rr.slug, info: { text: text.slice(0, 140) } };
+      if (parentAuthor && parentAuthor !== userId) notifPush([parentAuthor], { ...base, kind: 'reply' });
+      notifPush([rr.organizerId, ...rr.participants].filter((x) => x !== userId && x !== parentAuthor), { ...base, kind: 'comment' });
+      save(); return wait();
     },
     async editComment(id, text) {
       const me = active(); if (!me) deny('Has d’entrar per editar.');
@@ -463,6 +508,7 @@ window.createDemoStore = function () {
       const mid = uid(); to.forEach((p) => S.outbox.push({ mid, ride: id, to: p, at: new Date().toISOString() }));
       logAdd('message', 'ride', id, r.title, { subject, recipients: to.length });
       S.messages.unshift({ id: (S.messages[0]?.id || 0) + 1, at: new Date().toISOString(), rideId: id, rideTitle: r.title, sender: u.username, role: isAdmin() ? 'admin' : 'organizer', subject, body, recipients: to.length });
+      notifPush(to, { kind: 'message', title: r.title, actor: u.username, link: '#missatges', info: { subject } });
       save(); return wait(to.length);
     },
     async adminMessages(before = null, limit = 40) {
@@ -484,6 +530,7 @@ window.createDemoStore = function () {
       let x = id && S.shops.find((y) => y.id === id);
       if (!x) { x = { id: uid() }; S.shops.push(x); }
       Object.assign(x, { ...d, image: d.imagePath || '' });
+      if (!id && x.active !== false) notifPush(S.users.map((u) => u.id), { kind: 'new_shop', title: x.name, link: '#avantatges', info: { benefit: x.benefit || '' } });
       logAdd(id ? 'shop_edit' : 'shop_add', 'shop', x.id, x.name); save(); return wait(x.id);
     },
     async deleteShop(id) {

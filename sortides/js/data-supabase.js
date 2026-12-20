@@ -178,6 +178,23 @@ window.createSupabaseStore = function (cfg) {
     async removeGpx(path) { if (path) await sb.storage.from(GPX).remove([path]); },
     // period: '12m' (últims 12 mesos), un any ('2026') o 'all' (des del principi)
     async adminStats(period = '12m') { return ok(await sb.rpc('admin_stats', { period })); },
+    // Campana de notificacions (només les pròpies; les crea la base de dades)
+    async notifCounts() { return ok(await sb.rpc('notif_counts')); },
+    async notifList(limit = 40) {
+      return ok(await sb.from('notifications').select('id,kind,title,actor,link,info,created_at,read_at').order('id', { ascending: false }).limit(limit))
+        .map((x) => ({ id: x.id, kind: x.kind, title: x.title, actor: x.actor, link: x.link, info: x.info || {}, at: x.created_at, read: !!x.read_at }));
+    },
+    async notifRead(ids = null, kind = null) { ok(await sb.rpc('notif_read', { p_ids: ids, p_kind: kind })); },
+    async medalsCheck() { return ok(await sb.rpc('medals_check')); },
+    // Missatges de les sortides on estic inscrit/a o que organitzo (la base de dades només deixa llegir aquests)
+    async myRideMessages(meId) {
+      const [s, o] = await Promise.all([sb.from('signups').select('ride_id').eq('user_id', meId), sb.from('rides').select('id').eq('organizer_id', meId)]);
+      const ids = [...new Set([...ok(s).map((x) => x.ride_id), ...ok(o).map((x) => x.id)])].slice(0, 300);
+      if (!ids.length) return [];
+      return ok(await sb.from('ride_messages').select('id,at,ride_id,ride_title,sender_name,sender_role,subject,body,ride:rides(slug,title,date)').in('ride_id', ids).order('id', { ascending: false }).limit(200))
+        .map((x) => ({ id: x.id, at: x.at, rideId: x.ride_id, slug: x.ride?.slug || '', rideTitle: x.ride?.title || x.ride_title, rideDate: x.ride?.date || null,
+          sender: x.sender_name, role: x.sender_role, subject: x.subject, body: x.body }));
+    },
     // Medalles de l'any (calculades a la base de dades) i correccions manuals de l'administració
     async userMedals(username, year = null) { return ok(await sb.rpc('user_medals', { p_username: username, p_year: year })); },
     async adjustMedal(username, year, code, progress) { ok(await sb.rpc('medal_adjust', { p_username: username, p_year: year, p_code: code, p_progress: progress })); },

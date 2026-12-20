@@ -1449,3 +1449,47 @@ details.mdl-fold > summary h2{text-transform:uppercase}
 /* Mòbil i tauleta: la capçalera del perfil va en una sola columna (aquesta regla ha d'anar al final) */
 @media (max-width:860px){.mdl-top{grid-template-columns:minmax(0,1fr)}.mdl-who{min-width:0}}
 @media (max-width:420px){.mdl-chip{font-size:.72rem}.mdl-who h1{font-size:1.3rem}.mdl-sec .mdl-art{width:48px;height:62px}}
+
+/* ---------- Campana de notificacions ---------- */
+.bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.06);color:#F1F3F6;cursor:pointer;margin-right:10px;flex:0 0 auto;transition:background .15s,border-color .15s}
+.bell:hover,.bell[aria-expanded="true"]{background:rgba(255,255,255,.12);border-color:#00BAAD}
+.bell .nb{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#E5484D;color:#fff;
+  font:800 .65rem/19px var(--display);text-align:center;box-shadow:0 0 0 2px #14161D}
+.notif-pop{position:fixed;z-index:80;width:min(400px,calc(100vw - 16px));max-height:min(560px,calc(100vh - 110px));display:flex;flex-direction:column;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 48px -12px rgba(0,0,0,.4);overflow:hidden;animation:emoIn .12s ease-out}
+.np-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.np-head b{font:800 .8rem var(--display);letter-spacing:.1em;text-transform:uppercase}
+.np-head .textlink{font-size:.78rem}
+.np-list{overflow-y:auto;overscroll-behavior:contain;flex:1}
+.np-empty{padding:18px 16px;margin:0;font-size:.88rem}
+.ni{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;position:relative}
+.ni:hover{background:var(--surface-2)}
+.ni.unread{background:color-mix(in srgb,var(--brand) 8%,var(--surface))}
+.ni.unread::after{content:"";position:absolute;right:14px;top:18px;width:8px;height:8px;border-radius:50%;background:var(--brand)}
+.ni-ico{flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:1.05rem;
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.ni-txt{font-size:.86rem;line-height:1.4;padding-right:14px;min-width:0;overflow-wrap:anywhere}
+.ni-txt q{color:var(--muted)}
+.ni-txt small{display:block;margin-top:3px;font-size:.74rem;color:var(--muted)}
+.np-foot{display:block;padding:11px 16px;font-size:.78rem;font-weight:700;text-align:center;border-top:1px solid var(--line);background:var(--surface-2)}
+@media (max-width:560px){.bell{width:36px;height:36px;margin-right:6px}.notif-pop{right:8px!important;left:8px;width:auto}}
+
+/* ---------- Missatges de les sortides ---------- */
+.msg-page .msg-ride{margin-bottom:16px}
+.msg-rh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.msg-rh h2{margin:0;font-size:1rem;text-transform:none;letter-spacing:0}
+.msg{padding:12px 0;border-top:1px dashed var(--line)}
+.msg header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin-bottom:6px}
+.msg header .muted{font-size:.8rem}
+.msg p{margin:0;line-height:1.55;overflow-wrap:anywhere}
+/* Pantalles molt estretes: hi ha de cabre el logo, la campana, «Surt» i el menú */
+@media (max-width:420px){
+  .bar .row{padding:0 10px 0 14px;gap:6px}
+  .brand{gap:8px}
+  .brand .word{font-size:.82rem}
+  .bell{margin-right:2px}
+  .who{gap:6px}
+  .cta span{padding:8px 11px}
+}
+@media (max-width:350px){ .brand .word{display:none} }

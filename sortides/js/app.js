@@ -224,6 +224,7 @@ function renderHeader() {
   const h = currentRoute();
   const links = [['inici', 'Sortides'], ['avantatges', 'Avantatges']];
   if (active()) links.push(['proposa', 'Proposa una sortida']);
+  if (ME) links.push(['missatges', 'Missatges']);
   if (isAdmin()) links.push(['administracio', 'Administració']);
   if (ME) links.push(['compte', 'El meu compte']);
   const cur = h.startsWith('sortida-') ? navRide : h.startsWith('administracio-') ? 'administracio' : h;
@@ -231,16 +232,115 @@ function renderHeader() {
   $('#nav').innerHTML = html; $('#menu').innerHTML = html;
   $('#bar').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
   $('#who').innerHTML = ME
-    ? `<span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
+    ? `<button type="button" class="bell" id="bellBtn" aria-haspopup="dialog" aria-expanded="false" aria-label="Notificacions" title="Notificacions"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 9.5a6 6 0 1 1 12 0c0 4.2 1.6 6 2.4 6.8.3.3.1.7-.3.7H3.9c-.4 0-.6-.4-.3-.7C4.4 15.5 6 13.7 6 9.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.8 20a2.4 2.4 0 0 0 4.4 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button><span class="name">${esc(ME.username)}<span class="role">${ME.blocked ? 'Compte bloquejat' : roleLabel(ME.role)}</span></span><button class="cta quiet" id="logout"><span>Surt</span></button>`
     : `<button class="cta" id="loginBtn"><span>Entra</span></button>`;
   $('#logout')?.addEventListener('click', async () => { await store.signOut(); ME = null; toast('Has sortit del compte.'); route(); });
   $('#loginBtn')?.addEventListener('click', () => openLogin());
+  $('#bellBtn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleNotifs(); });
+  if ((ME?.id || null) !== notifFor) { notifFor = ME?.id || null; medalsChecked = false; NOTIF = { all: 0, messages: 0 }; }
+  closeNotifs();
+  paintNotifBadges(); setTimeout(refreshNotifs, 0);
   const b = $('#banner');
   if (ME?.blocked) { b.className = 'banner warn'; b.textContent = 'El teu compte està bloquejat. Pots consultar les sortides, però no apuntar-t’hi ni comentar. Si creus que és un error, escriu a l’organització.'; b.hidden = false; }
   else if (DEMO) {
     b.className = 'banner'; b.innerHTML = 'Mode demostració: les dades es desen només en aquest navegador. <button class="textlink" id="resetDemo">Restaura les dades d’exemple</button>'; b.hidden = false;
     $('#resetDemo').addEventListener('click', async () => { if (await confirmDlg('Es perdran les sortides, els comptes i els comentaris creats en aquest navegador.', 'Restaura les dades')) { store.resetDemo(); ME = null; location.hash = '#inici'; route(); toast('Dades d’exemple restaurades.'); } });
   } else b.hidden = true;
+}
+
+/* ---------------- Campana de notificacions ---------------- */
+let NOTIF = { all: 0, messages: 0 }, notifFor = null, medalsChecked = false;
+const NOTIF_ICON = { new_ride: '🚵', new_event: '🎟️', new_shop: '🏪', comment: '💬', reply: '↩️', changed: '🔄', cancelled: '🚫', reactivated: '✅', message: '✉️', medal: '🏅', approved: '✅', rejected: '⛔' };
+function notifText(n) {
+  const t = `<b>${esc(n.title)}</b>`, who = `<b>${esc(n.actor || 'Algú')}</b>`, i = n.info || {};
+  const quote = (x) => (x ? ` <q>${esc(String(x).slice(0, 140))}</q>` : '');
+  switch (n.kind) {
+    case 'new_ride': return `Nova sortida${i.province ? ` a ${esc(i.province)}` : ''}: ${t}`;
+    case 'new_event': return `Nou esdeveniment a Avantatges: ${t}`;
+    case 'new_shop': return `Nou establiment a Avantatges: ${t}${i.benefit ? ` · ${esc(i.benefit)}` : ''}`;
+    case 'comment': return `${who} ha comentat a ${t}:${quote(i.text)}`;
+    case 'reply': return `${who} ha respost el teu comentari a ${t}:${quote(i.text)}`;
+    case 'changed': return `Canvis a ${t}${i.old_date ? ` · nova data: ${esc(longDate(i.date))}` : ''}${i.place ? ` · nou punt de sortida: ${esc(i.place)}` : ''}`;
+    case 'cancelled': return `S’ha anul·lat ${t}${i.reason ? `:${quote(i.reason)}` : ''}`;
+    case 'reactivated': return `Torna a estar activa ${t}`;
+    case 'message': return `Missatge de ${who} sobre ${t}:${quote(i.subject)}`;
+    case 'medal': { const m = MEDALS.find((x) => x.code === (i.code || n.title)); return `Has aconseguit la medalla <b>${esc(m ? m.name : n.title)}</b>! Enhorabona 🎉`; }
+    case 'approved': return `S’ha publicat la teva sortida ${t}`;
+    case 'rejected': return `No s’ha publicat la teva sortida ${t}${i.note ? `:${quote(i.note)}` : ''}`;
+    default: return t;
+  }
+}
+async function refreshNotifs() {
+  if (!ME) return;
+  const me = ME.id;
+  if (!medalsChecked && active()) { medalsChecked = true; try { await store.medalsCheck?.(); } catch (e) { /* sense medalles: res */ } }
+  try { const c = await store.notifCounts?.(); if (c && ME?.id === me) NOTIF = { all: Number(c.all) || 0, messages: Number(c.messages) || 0 }; } catch (e) { return; }
+  paintNotifBadges();
+}
+function paintNotifBadges() {
+  const b = $('#bellBtn');
+  if (b) {
+    b.querySelector('.nb')?.remove();
+    if (NOTIF.all) b.insertAdjacentHTML('beforeend', `<span class="nb">${NOTIF.all > 99 ? '99+' : NOTIF.all}</span>`);
+    b.setAttribute('aria-label', NOTIF.all ? `Notificacions: ${NOTIF.all} sense llegir` : 'Notificacions');
+  }
+  $$('#nav a[href="#missatges"], #menu a[href="#missatges"]').forEach((a) => {
+    a.querySelector('.nbadge')?.remove();
+    if (NOTIF.messages) a.insertAdjacentHTML('beforeend', ` <span class="nbadge" title="${NOTIF.messages} missatge${NOTIF.messages === 1 ? '' : 's'} sense llegir">${NOTIF.messages}</span>`);
+  });
+}
+function closeNotifs() { $('#notifPop')?.remove(); $('#bellBtn')?.setAttribute('aria-expanded', 'false'); }
+async function toggleNotifs() {
+  if ($('#notifPop')) { closeNotifs(); return; }
+  const btn = $('#bellBtn'); if (!btn) return;
+  const pop = document.createElement('div');
+  pop.id = 'notifPop'; pop.className = 'notif-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Notificacions');
+  pop.innerHTML = '<div class="np-head"><b>Notificacions</b><button type="button" class="textlink" id="npAll">Marca-ho tot com a llegit</button></div><div class="np-list"><p class="muted np-empty">Carregant…</p></div><a class="np-foot" href="#compte">Tria de quines províncies vols rebre les sortides noves</a>';
+  document.body.appendChild(pop); btn.setAttribute('aria-expanded', 'true');
+  const place = () => { const r = btn.getBoundingClientRect(); pop.style.top = `${Math.round(r.bottom + 10)}px`; pop.style.right = `${Math.max(8, Math.round(innerWidth - r.right - 8))}px`; };
+  place();
+  let list = [];
+  try { list = await store.notifList(40); } catch (e) { list = null; }
+  if (!$('#notifPop')) return;
+  const box = pop.querySelector('.np-list');
+  if (!list) { box.innerHTML = '<p class="muted np-empty">No s’han pogut carregar les notificacions.</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="muted np-empty">No tens cap notificació. Aquí veuràs les sortides noves, els comentaris, els canvis i els missatges de les teves sortides.</p>'; return; }
+  box.innerHTML = list.map((n) => `<a class="ni${n.read ? '' : ' unread'}" href="${/^#[a-z0-9_.-]{1,120}$/.test(n.link) ? n.link : '#inici'}" data-nid="${Number(n.id)}">
+      <span class="ni-ico" aria-hidden="true">${NOTIF_ICON[n.kind] || '🔔'}</span><span class="ni-txt">${notifText(n)}<small>${relTime(n.at)}</small></span></a>`).join('');
+  box.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-nid]'); if (!a) return;
+    if (a.classList.contains('unread')) { store.notifRead([Number(a.dataset.nid)]).then(refreshNotifs).catch(() => {}); }
+    closeNotifs();
+  });
+  pop.querySelector('#npAll').addEventListener('click', async () => {
+    try { await store.notifRead(null, null); pop.querySelectorAll('.ni.unread').forEach((x) => x.classList.remove('unread')); NOTIF = { all: 0, messages: 0 }; paintNotifBadges(); }
+    catch (err) { toast(errText(err)); }
+  });
+  pop.querySelector('.np-foot').addEventListener('click', closeNotifs);
+}
+document.addEventListener('click', (e) => { const p = $('#notifPop'); if (p && !p.contains(e.target) && !e.target.closest('#bellBtn')) closeNotifs(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#notifPop')) { closeNotifs(); $('#bellBtn')?.focus(); } });
+addEventListener('resize', () => closeNotifs());
+setInterval(() => { if (ME && !document.hidden) refreshNotifs(); }, 120000);
+document.addEventListener('visibilitychange', () => { if (ME && !document.hidden) refreshNotifs(); });
+
+/* ---------------- Missatges de les sortides ---------------- */
+async function messagesPage(my) {
+  if (!ME) { $('#app').innerHTML = `<div class="wrap"><div class="formcard"><h1>Missatges</h1><p>Entra amb el teu compte per veure els missatges de les sortides on estàs inscrit/a.</p><div class="formactions"><button class="btn" id="goLogin">Entra</button></div></div></div>`; $('#goLogin').addEventListener('click', () => openLogin()); return; }
+  let list;
+  try { list = await store.myRideMessages(ME.id); } catch (e) { list = null; }
+  if (my !== seq) return;
+  const groups = new Map();
+  (list || []).forEach((m) => { if (!groups.has(m.rideId)) groups.set(m.rideId, []); groups.get(m.rideId).push(m); });
+  const cards = [...groups.values()].map((ms) => {
+    const r = ms[0];
+    return `<section class="card msg-ride"><div class="msg-rh"><h2>${r.slug ? `<a href="#sortida-${esc(r.slug)}">${esc(r.rideTitle)}</a>` : esc(r.rideTitle)}</h2>${r.rideDate ? `<span class="muted">${esc(longDate(r.rideDate))}</span>` : ''}</div>
+      ${ms.map((m) => `<article class="msg"><header><b>${esc(m.subject)}</b><span class="muted">${esc(m.sender || 'Organització')}${m.role === 'admin' ? ' · Administració' : ' · Organització'} · <time datetime="${esc(m.at)}" title="${esc(dateShort(m.at))} ${esc(timeShort(m.at))}">${relTime(m.at)}</time></span></header><p>${esc(m.body).replace(/\n/g, '<br>')}</p></article>`).join('')}</section>`;
+  }).join('');
+  $('#app').innerHTML = `<div class="wrap msg-page"><div class="pagehead"><h1>Missatges</h1><p>Els avisos que envien les persones que organitzen les sortides on estàs inscrit/a. També t’arriben per correu.</p></div>
+    ${list === null ? '<div class="empty">No s’han pogut carregar els missatges. Torna-ho a provar.</div>' : cards || '<div class="empty">Encara no tens cap missatge. Quan qui organitza una sortida on estàs inscrit/a enviï un avís, el veuràs aquí.</div>'}</div>`;
+  document.title = 'Missatges · Sortides Gravel Catalunya';
+  if (NOTIF.messages) { try { await store.notifRead(null, 'message'); } catch (e) { /* res */ } refreshNotifs(); }
 }
 
 /* ---------------- Portada ---------------- */
@@ -2214,6 +2314,7 @@ async function account(my) {
     <form class="formcard" id="nf" novalidate>
       <h2 class="section-title">Avisos per correu</h2>
       <p class="muted" style="margin:0 0 16px">Sempre reps l’avís si s’anul·la o canvia de data una sortida on t’has apuntat, i un recordatori el dia abans. A més, pots demanar:</p>
+      <p class="hint" style="margin:-8px 0 14px">🔔 Les províncies que triïs aquí també decideixen quines sortides noves et surten a la campana de notificacions.</p>
       <label class="check" style="margin-bottom:16px"><input type="checkbox" id="nCom" ${ME.notifyComments ? 'checked' : ''}>Quan algú comenta una sortida que organitzo</label>
       <fieldset class="field" style="margin-bottom:8px"><legend>Quan es publica una sortida nova a:</legend>
         <div class="prov-checks">${PROV.map((p) => `<label class="check"><input type="checkbox" name="nProv" value="${esc(p)}" ${(ME.notifyProvinces || []).includes(p) ? 'checked' : ''}>${p}</label>`).join('')}</div></fieldset>
@@ -2778,6 +2879,7 @@ async function route(keepScroll = false, quiet = false) {
     else if (h === 'avantatges' || h === 'colaboracions') await home(my, true);
     else if (h === 'administracio' || h.startsWith('administracio-')) await admin(my, h.slice(14));
     else if (h === 'compte') await account(my);
+    else if (h === 'missatges') await messagesPage(my);
     else if ((m = h.match(/^perfil-([a-z0-9_.]{3,20})$/i))) await profile(m[1].toLowerCase(), my);
     else if (h === 'privacitat') { await home(my); if (my === seq) openLegal(); }
     else await home(my);
