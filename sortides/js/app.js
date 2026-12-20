@@ -1,9 +1,11 @@
 (() => {
 'use strict';
 const CFG = window.GC_CONFIG || {};
-const store = (CFG.SUPABASE_URL && window.supabase && window.createSupabaseStore)
-  ? window.createSupabaseStore(CFG) : window.createDemoStore();
-const DEMO = store.mode === 'demo';
+// Si hi ha Supabase configurat però la llibreria no s'ha pogut carregar (bloquejador, xarxa…),
+// no es passa mai al mode demostració: es mostra un avís (vegeu init)
+const LOAD_FAIL = !!CFG.SUPABASE_URL && !(window.supabase && window.createSupabaseStore);
+const store = (CFG.SUPABASE_URL && !LOAD_FAIL) ? window.createSupabaseStore(CFG) : window.createDemoStore();
+const DEMO = !LOAD_FAIL && store.mode === 'demo';
 
 const PROV = ['Barcelona', 'Tarragona', 'Lleida', 'Girona', 'Fora de Catalunya'];
 // Icona 🏅 amb el nombre de medalles de l'any al costat d'un nom (només si en té alguna)
@@ -155,6 +157,7 @@ function errText(e) {
   if (/delete_denied/.test(m)) return 'No es pot esborrar: s’hi ha apuntat més gent. Anul·la-la, així rebran l’avís.';
   if (/reply_invalid/.test(m)) return 'No s’ha pogut publicar la resposta: potser el comentari ja s’ha esborrat. Recarrega la fitxa.';
   if (/message_length/.test(m)) return 'L’assumpte ha de tenir entre 3 i 100 caràcters i el missatge, entre 5 i 2.000.';
+  if (/upload_quota/.test(m)) return 'Has arribat al límit de fitxers que pots pujar avui. Torna-ho a provar demà o escriu a l’administració.';
   if (/message_rate/.test(m)) return 'Ja s’han enviat massa missatges d’aquesta sortida en les últimes 24 hores. Torna-ho a provar demà.';
   if (/username_reserved/.test(m)) return 'Aquest nom d’usuari està reservat. Prova’n un altre.';
   if (m === 'target_admin') return 'No es pot esborrar una persona administradora. Primer treu-li el rol.';
@@ -2917,6 +2920,13 @@ async function route(keepScroll = false, quiet = false) {
 }
 
 async function init() {
+  if (LOAD_FAIL) {
+    $('#app').innerHTML = `<div class="wrap" style="padding-top:40px"><div class="empty"><p><b>No s’ha pogut connectar amb el servidor de les sortides.</b></p>
+      <p>Comprova la connexió. Si tens un bloquejador de publicitat o una xarxa amb filtres (feina, escola…), pot ser que impedeixi carregar l’app: prova-ho des d’una altra xarxa o desactiva’l per a aquesta pàgina.</p>
+      <button class="btn" id="retry">Torna-ho a provar</button></div></div>`;
+    $('#retry').addEventListener('click', () => location.reload());
+    return;
+  }
   // L’app no es pot obrir dins d’una altra web (evita que la incrustin per enganyar clics)
   if (!DEMO && window.top !== window.self) {
     document.body.innerHTML = '<p style="padding:24px;font:16px system-ui">Obre l’app a <a href="https://www.gravelcatalunya.com/sortides/" target="_top">www.gravelcatalunya.com/sortides</a>.</p>';

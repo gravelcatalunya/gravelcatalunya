@@ -30,6 +30,8 @@ window.createSupabaseStore = function (cfg) {
   const slugify = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'track';
   const imgUrl = (p) => (p ? sb.storage.from(BUCKET).getPublicUrl(p).data.publicUrl : '');
   const ok = ({ data, error }) => { if (error) throw error; return data; };
+  // Pujades rebutjades per la quota diària de fitxers (o per un compte bloquejat)
+  const okUp = (res) => { if (res.error && /row-level security|security policy|403|Unauthorized/i.test(`${res.error.message} ${res.error.statusCode || ''}`)) throw new Error('upload_quota'); return ok(res); };
   const PAST_DAYS = 120; // sortides passades que es mostren a la portada
 
   const mapRide = (r) => ({
@@ -165,7 +167,7 @@ window.createSupabaseStore = function (cfg) {
       const { data: { user } } = await sb.auth.getUser();
       const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
       const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      ok(await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false }));
+      okUp(await sb.storage.from(BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false }));
       return path;
     },
     async removeImage(path) { if (path) await sb.storage.from(BUCKET).remove([path]); },
@@ -173,7 +175,7 @@ window.createSupabaseStore = function (cfg) {
       const { data: { user } } = await sb.auth.getUser();
       const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.gpx`;
       const blob = new Blob([text], { type: 'application/gpx+xml' });
-      ok(await sb.storage.from(GPX).upload(path, blob, { contentType: 'application/gpx+xml', cacheControl: '31536000', upsert: false }));
+      okUp(await sb.storage.from(GPX).upload(path, blob, { contentType: 'application/gpx+xml', cacheControl: '31536000', upsert: false }));
       return path;
     },
     async removeGpx(path) { if (path) await sb.storage.from(GPX).remove([path]); },
