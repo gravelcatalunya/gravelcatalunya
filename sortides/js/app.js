@@ -1435,7 +1435,7 @@ const ADM_ICONS = {
   anul: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   historial: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
   estat: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
-  difusio: '<path d="M3 10.5v3a1.5 1.5 0 0 0 1.5 1.5H7l6 4V5L7 9H4.5A1.5 1.5 0 0 0 3 10.5Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/>',
+  difusio: '<circle cx="9" cy="8" r="3.6"/><path d="M2.8 20.5c.5-3.6 3.1-6 6.2-6s5.7 2.4 6.2 6"/><path d="M16 5.6a4 4 0 0 1 0 5.6M18.6 3.2a7.4 7.4 0 0 1 0 10.4"/>',
   medalles: '<circle cx="12" cy="15" r="5.5"/><path d="M8.5 3.5 10.5 9.8M15.5 3.5 13.5 9.8M8 3.5h8"/><path d="m12 12.6.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2-1.45-1.4 2-.3z"/>',
   missatges: '<path d="M3.5 6.5h17v11h-17z"/><path d="M3.5 7l8.5 6.5L20.5 7"/>',
   cerca: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
@@ -2112,7 +2112,7 @@ const PROMO_THEMES = {
   clar: { name: 'Clar', bg: '#F4F6F7', bg2: '#FFFFFF', ink: '#14161D', muted: '#596170', hi: '#00857B', card: '#FFFFFF', cardLine: '#DDE3E7', pill: '#14161D', pillInk: '#FFFFFF', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-ink', off: '#DDE3E7', base: '#F4F6F7', wash: 'rgba(248,250,252,.95)', fade: 'rgba(248,250,252,' },
 };
 const PROMO_LEVC = ['#2E9E5B', '#2B76C0', '#D9970F', '#CF4A22', '#14161D'];
-let promo = { kind: 'sortida', id: '', fmt: 'post', theme: 'fosc', zoom: 100, px: 50, py: 50, noPhoto: false, upload: null, showStats: true, showLevel: true, f: {} };
+let promo = { kind: 'sortida', id: '', fmt: 'post', theme: 'fosc', align: 'left', zoom: 100, px: 50, py: 50, noPhoto: false, upload: null, showStats: true, showLevel: true, f: {} };
 const promoImgCache = new Map();
 function promoLoadImg(src, cors = true) {
   if (!src) return Promise.resolve(null);
@@ -2251,21 +2251,33 @@ async function drawPromo(cv, item) {
     x.fillStyle = '#FFFFFF'; x.font = B(800, 24); x.letterSpacing = '3px'; x.fillText(small, mid + 1.5, cy0 + 152);
     x.letterSpacing = '0px'; x.textAlign = 'left';
   }
-  // Textos
+  // Textos (alineats a l'esquerra o centrats); si sobra espai, el bloc es centra entre la foto i la crida
+  const C = promo.align === 'center', TX = C ? W / 2 : P;
   let y = photoY + photoH + 52;
+  const spare = ctaY - gap - y - contentOf();
+  if (spare > 8) y += spare / 2;
+  x.textAlign = C ? 'center' : 'left';
   x.fillStyle = T.ink; x.textBaseline = 'alphabetic'; x.font = D(title.size);
-  title.lines.forEach((l, i) => x.fillText(l, P, y + title.size * 0.84 + i * title.size * 1.02));
+  title.lines.forEach((l, i) => x.fillText(l, TX, y + title.size * 0.84 + i * title.size * 1.02));
   y += titleH + 8;
-  if (f.when) { x.fillStyle = T.hi; x.font = B(800, 38); x.fillText(promoFit(x, f.when, (s) => B(800, s), CW, 38, 26, 1).lines[0] || '', P, y + 38); y += 58; }
-  if (f.place) { x.fillStyle = T.muted; x.font = B(600, 32); x.fillText(promoFit(x, f.place, (s) => B(600, s), CW, 32, 24, 1).lines[0] || '', P, y + 32); y += 50; }
+  if (f.when) { x.fillStyle = T.hi; const w1 = promoFit(x, f.when, (s) => B(800, s), CW, 38, 26, 1); x.font = B(800, w1.size); x.fillText(w1.lines[0] || '', TX, y + 38); y += 58; }
+  if (f.place) { x.fillStyle = T.muted; const p1 = promoFit(x, f.place, (s) => B(600, s), CW, 32, 24, 1); x.font = B(600, p1.size); x.fillText(p1.lines[0] || '', TX, y + 32); y += 50; }
+  x.textAlign = 'left';
   if (stats.length) {
     y += 26; const n = stats.length, gw = 20, bw = (CW - gw * (n - 1)) / n, bh = 150;
     stats.forEach(([lab, val, lvl], i) => {
       const bx = P + i * (bw + gw);
       x.fillStyle = T.card; x.beginPath(); x.roundRect(bx, y, bw, bh, 28); x.fill();
       x.strokeStyle = T.cardLine; x.lineWidth = 2; x.stroke();
-      x.fillStyle = T.muted; x.font = B(800, 22); x.letterSpacing = '3px'; x.fillText(lab.toUpperCase(), bx + 28, y + 50); x.letterSpacing = '0px';
+      x.fillStyle = T.muted; x.font = B(800, 22); x.letterSpacing = '3px';
+      if (C) { x.textAlign = 'center'; x.fillText(lab.toUpperCase(), bx + bw / 2 + 1.5, y + 50); x.textAlign = 'left'; } else x.fillText(lab.toUpperCase(), bx + 28, y + 50);
+      x.letterSpacing = '0px';
       let vx = bx + 28;
+      if (C) {   // valor (i barres del nivell) centrats dins la casella
+        const vf0 = promoFit(x, val, (s) => B(800, s), bw - 56 - (lvl != null ? 89 : 0), 46, 24, 1); x.font = B(800, vf0.size);
+        const tw = x.measureText(vf0.lines[0] || '').width + (lvl != null ? 89 : 0);
+        vx = bx + (bw - tw) / 2;
+      }
       if (lvl != null) {
         for (let k = 0; k < 5; k++) { x.fillStyle = k <= lvl ? (lvl === 4 && promo.theme === 'fosc' ? '#F1F3F6' : PROMO_LEVC[lvl]) : T.off; x.beginPath(); x.roundRect(vx + k * 15, y + 82, 10, 38, 3); x.fill(); }
         vx += 5 * 15 + 14;
@@ -2278,16 +2290,19 @@ async function drawPromo(cv, item) {
   if (hiFit) {
     y += 26; const hh = hiFit.lines.length * hiFit.size * 1.18 + 64;
     x.fillStyle = T.card; x.beginPath(); x.roundRect(P, y, CW, hh, 32); x.fill(); x.strokeStyle = T.hi; x.lineWidth = 4; x.stroke();
-    x.fillStyle = T.ink; x.font = B(800, hiFit.size);
-    hiFit.lines.forEach((l, i) => x.fillText(l, P + 40, y + 32 + hiFit.size * 0.92 + i * hiFit.size * 1.18));
+    x.fillStyle = T.ink; x.font = B(800, hiFit.size); x.textAlign = C ? 'center' : 'left';
+    hiFit.lines.forEach((l, i) => x.fillText(l, C ? W / 2 : P + 40, y + 32 + hiFit.size * 0.92 + i * hiFit.size * 1.18));
+    x.textAlign = 'left';
   }
   // Crida a l'acció
   if (f.cta || f.url) {
     x.fillStyle = T.cta; x.beginPath(); x.roundRect(P, ctaY, CW, ctaH, 40); x.fill();
     x.fillStyle = T.ctaInk;
     const c1 = promoFit(x, (f.cta || '').toUpperCase(), D, CW - 100, 50, 30, 1);
-    if (f.cta) { x.font = D(c1.size); x.fillText(c1.lines[0] || '', P + 50, ctaY + (f.url ? 70 : 92)); }
-    if (f.url) { x.font = B(700, 32); x.globalAlpha = 0.85; x.fillText(promoFit(x, f.url, (s) => B(700, s), CW - 100, 32, 22, 1).lines[0] || '', P + 50, ctaY + (f.cta ? 118 : 88)); x.globalAlpha = 1; }
+    const CX = C ? W / 2 : P + 50; x.textAlign = C ? 'center' : 'left';
+    if (f.cta) { x.font = D(c1.size); x.fillText(c1.lines[0] || '', CX, ctaY + (f.url ? 70 : 92)); }
+    if (f.url) { const u1 = promoFit(x, f.url, (s) => B(700, s), CW - 100, 32, 22, 1); x.font = B(700, u1.size); x.globalAlpha = 0.85; x.fillText(u1.lines[0] || '', CX, ctaY + (f.cta ? 118 : 88)); x.globalAlpha = 1; }
+    x.textAlign = 'left';
   }
 }
 async function admPromo(my, box) {
@@ -2310,6 +2325,7 @@ async function admPromo(my, box) {
         <label class="promo-row"><span class="promo-lab">Quina</span><select id="pItem"></select></label>
         <div class="promo-row"><span class="promo-lab">Format</span><div class="promo-fmts" role="group" aria-label="Format">${Object.entries(PROMO_FMT).map(([k, v]) => `<button type="button" class="promo-fmt" data-pfmt="${k}" aria-pressed="${promo.fmt === k}"><i class="${k}" aria-hidden="true"></i><b>${v.label}</b><span>${v.sub}</span></button>`).join('')}</div></div>
         <div class="promo-row"><span class="promo-lab">Colors</span><div class="promo-themes" role="group" aria-label="Colors">${Object.entries(PROMO_THEMES).map(([k, v]) => `<button type="button" class="promo-theme" data-ptheme="${k}" aria-pressed="${promo.theme === k}" style="--a:${v.bg};--b:${v.cta}"><i aria-hidden="true"></i>${v.name}</button>`).join('')}</div></div>
+        <div class="promo-row"><span class="promo-lab">Alineació dels textos</span><div class="chips" role="group" aria-label="Alineació">${[['left', 'Esquerra'], ['center', 'Centre']].map(([k, l]) => `<button type="button" class="chip" data-palign="${k}" aria-pressed="${promo.align === k}">${l}</button>`).join('')}</div></div>
         <details class="promo-fold" open><summary>Textos</summary>
           <label class="promo-row"><span class="promo-lab">Etiqueta</span><input id="pf-pill" maxlength="28"></label>
           <label class="promo-row"><span class="promo-lab">Títol</span><textarea id="pf-title" rows="2" maxlength="90"></textarea></label>
@@ -2388,6 +2404,7 @@ async function admPromo(my, box) {
   box.onclick = (e) => {
     const k = e.target.closest('[data-pkind]'); if (k) { promo.kind = k.dataset.pkind; $$('[data-pkind]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === k))); fillItems(false); return; }
     const fm = e.target.closest('[data-pfmt]'); if (fm) { promo.fmt = fm.dataset.pfmt; $$('[data-pfmt]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === fm))); render(); return; }
+    const al = e.target.closest('[data-palign]'); if (al) { promo.align = al.dataset.palign; $$('[data-palign]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === al))); render(); return; }
     const th = e.target.closest('[data-ptheme]'); if (th) { promo.theme = th.dataset.ptheme; $$('[data-ptheme]', box).forEach((b) => b.setAttribute('aria-pressed', String(b === th))); render(); }
  };
   $('#pItem').addEventListener('change', (e) => pick(e.target.value));
