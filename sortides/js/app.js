@@ -2107,9 +2107,9 @@ async function admStatus(my, box) {
    Tot es dibuixa al navegador: no es puja res enlloc fins que la persona la publica. */
 const PROMO_FMT = { post: { w: 1080, h: 1440, label: 'Publicació', sub: '3:4 · 1080 × 1440' }, story: { w: 1080, h: 1920, label: 'Història', sub: '9:16 · 1080 × 1920' } };
 const PROMO_THEMES = {
-  fosc: { name: 'Fosc', bg: '#14161D', bg2: '#232736', ink: '#FFFFFF', muted: '#A6ADBC', hi: '#2EE6D6', card: 'rgba(255,255,255,.07)', cardLine: 'rgba(255,255,255,.12)', pill: '#00BAAD', pillInk: '#0F1B1B', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-white', off: 'rgba(255,255,255,.18)' },
-  turquesa: { name: 'Turquesa', bg: '#00BAAD', bg2: '#00968B', ink: '#0F1B1B', muted: 'rgba(15,27,27,.72)', hi: '#0F1B1B', card: 'rgba(255,255,255,.24)', cardLine: 'rgba(15,27,27,.12)', pill: '#14161D', pillInk: '#FFFFFF', cta: '#14161D', ctaInk: '#FFFFFF', topo: '--svg-ink', off: 'rgba(15,27,27,.2)' },
-  clar: { name: 'Clar', bg: '#F4F6F7', bg2: '#FFFFFF', ink: '#14161D', muted: '#596170', hi: '#00857B', card: '#FFFFFF', cardLine: '#DDE3E7', pill: '#14161D', pillInk: '#FFFFFF', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-ink', off: '#DDE3E7' },
+  fosc: { name: 'Fosc', bg: '#14161D', bg2: '#232736', ink: '#FFFFFF', muted: '#A6ADBC', hi: '#2EE6D6', card: 'rgba(255,255,255,.07)', cardLine: 'rgba(255,255,255,.12)', pill: '#00BAAD', pillInk: '#0F1B1B', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-white', off: 'rgba(255,255,255,.18)', base: '#0A0E17', wash: 'rgba(10,14,23,.88)' },
+  turquesa: { name: 'Turquesa', bg: '#00BAAD', bg2: '#00968B', ink: '#0F1B1B', muted: 'rgba(15,27,27,.72)', hi: '#0F1B1B', card: 'rgba(255,255,255,.24)', cardLine: 'rgba(15,27,27,.12)', pill: '#14161D', pillInk: '#FFFFFF', cta: '#14161D', ctaInk: '#FFFFFF', topo: '--svg-ink', off: 'rgba(15,27,27,.2)', base: '#00968B', wash: 'rgba(0,186,173,.86)' },
+  clar: { name: 'Clar', bg: '#F4F6F7', bg2: '#FFFFFF', ink: '#14161D', muted: '#596170', hi: '#00857B', card: '#FFFFFF', cardLine: '#DDE3E7', pill: '#14161D', pillInk: '#FFFFFF', cta: '#00BAAD', ctaInk: '#0F1B1B', topo: '--svg-ink', off: '#DDE3E7', base: '#F4F6F7', wash: 'rgba(248,250,252,.92)' },
 };
 const PROMO_LEVC = ['#2E9E5B', '#2B76C0', '#D9970F', '#CF4A22', '#14161D'];
 let promo = { kind: 'sortida', id: '', fmt: 'post', theme: 'fosc', zoom: 100, px: 50, py: 50, noPhoto: false, upload: null, showStats: true, showLevel: true, f: {} };
@@ -2178,12 +2178,21 @@ async function drawPromo(cv, item) {
   const x = cv.getContext('2d');
   const story = promo.fmt === 'story', P = 64, CW = W - 2 * P;
   const D = (s) => `italic 900 ${s}px Montserrat, "Arial Black", sans-serif`, B = (wt, s) => `${wt} ${s}px "Plus Jakarta Sans", system-ui, sans-serif`;
-  const [logo, topo, photo] = await Promise.all([promoLogo(), promoLoadImg(promoCssImg(T.topo), false),
+  const TOPO = CFG.TOPO_URL || 'https://www.gravelcatalunya.com/img/topo.jpg';
+  const [logo, topoJ, photo] = await Promise.all([promoLogo(), promoLoadImg(TOPO),
     promo.noPhoto ? null : promoLoadImg(promo.upload || safeImg(item?.image), !promo.upload)]);
-  // Fons amb corbes de nivell
-  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, T.bg2); g.addColorStop(1, T.bg);
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  if (topo) { x.save(); promoCover(x, topo, 0, 0, W, H, 1.25, 0.5, 0.3); x.globalAlpha = 0.6; promoCover(x, topo, 0, 0, W, H, 2.1, 0.2, 0.8); x.restore(); }
+  // Fons: topo.jpg de la web amb la mateixa capa de color que fa servir la web.
+  // Si no es pot carregar, degradat amb corbes de nivell dibuixades (reserva).
+  if (topoJ) {
+    x.fillStyle = T.base; x.fillRect(0, 0, W, H);
+    promoCover(x, topoJ, 0, 0, W, H, 1, 0.5, 0.5);
+    x.fillStyle = T.wash; x.fillRect(0, 0, W, H);
+  } else {
+    const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, T.bg2); g.addColorStop(1, T.bg);
+    x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const topo = await promoLoadImg(promoCssImg(T.topo), false);
+    if (topo) { x.save(); promoCover(x, topo, 0, 0, W, H, 1.25, 0.5, 0.3); x.globalAlpha = 0.6; promoCover(x, topo, 0, 0, W, H, 2.1, 0.2, 0.8); x.restore(); }
+  }
   const top = story ? 230 : 64, bottom = H - (story ? 280 : 64);
   // Capçalera: logo i etiqueta
   const LH = 128;
@@ -2216,22 +2225,28 @@ async function drawPromo(cv, item) {
   // Foto
   x.save(); x.beginPath(); x.roundRect(P, photoY, CW, photoH, 44); x.clip();
   if (photo) promoCover(x, photo, P, photoY, CW, photoH, promo.zoom / 100, promo.px / 100, promo.py / 100);
+  else if (topoJ) { x.fillStyle = '#00968B'; x.fillRect(P, photoY, CW, photoH); promoCover(x, topoJ, P, photoY, CW, photoH, 1, 0.5, 0.5); const gg = x.createLinearGradient(P, photoY, P + CW, photoY + photoH); gg.addColorStop(0, 'rgba(46,230,214,.82)'); gg.addColorStop(1, 'rgba(0,150,139,.88)'); x.fillStyle = gg; x.fillRect(P, photoY, CW, photoH); }
   else { const gg = x.createLinearGradient(P, photoY, P + CW, photoY + photoH); gg.addColorStop(0, '#2EE6D6'); gg.addColorStop(1, '#00968B'); x.fillStyle = gg; x.fillRect(P, photoY, CW, photoH); const ti = await promoLoadImg(promoCssImg('--svg-ink'), false); if (ti) { promoCover(x, ti, P, photoY, CW, photoH, 1.6, 0.5, 0.5); promoCover(x, ti, P, photoY, CW, photoH, 2.4, 0.1, 0.9); } }
   const sh = x.createLinearGradient(0, photoY + photoH * 0.55, 0, photoY + photoH); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
   x.fillStyle = sh; x.fillRect(P, photoY, CW, photoH);
   x.restore();
   // Data destacada sobre la foto (sortides i esdeveniments)
   if (!isShop && item) {
+    const WD2 = ['dg', 'dl', 'dt', 'dc', 'dj', 'dv', 'ds'];
     const d = new Date(item.date), e = item.endDate ? endDay(item) : null;
+    const top = (e ? `${WD2[d.getDay()]} – ${WD2[e.getDay()]}` : WD2[d.getDay()]).toUpperCase();
     const big = e ? `${d.getDate()}–${e.getDate()}` : String(d.getDate());
-    const small = e && e.getMonth() !== d.getMonth() ? `${MSHORT[d.getMonth()]}–${MSHORT[e.getMonth()]}` : MSHORT[d.getMonth()];
-    x.font = D(e ? 64 : 84); const bw = Math.max(160, x.measureText(big).width + 56);
-    const cx0 = P + 28, cy0 = photoY + 28, ch = 180;
-    x.fillStyle = 'rgba(20,22,29,.92)'; x.beginPath(); x.roundRect(cx0, cy0, bw, ch, 30); x.fill();
-    x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = '#9AA3B2'; x.font = B(800, 24); x.letterSpacing = '3px';
-    x.fillText((e ? 'DE' : WDL[d.getDay()].slice(0, 3)).toUpperCase(), cx0 + bw / 2, cy0 + 44); x.letterSpacing = '0px';
-    x.fillStyle = '#2EE6D6'; x.font = D(e ? 64 : 84); x.fillText(big, cx0 + bw / 2, cy0 + 126);
-    x.fillStyle = '#FFFFFF'; x.font = B(800, 26); x.letterSpacing = '3px'; x.fillText(small.toUpperCase(), cx0 + bw / 2, cy0 + 164); x.letterSpacing = '0px'; x.textAlign = 'left';
+    const small = (e && e.getMonth() !== d.getMonth() ? `${MSHORT[d.getMonth()]} – ${MSHORT[e.getMonth()]}` : MSHORT[d.getMonth()]).toUpperCase();
+    const bigSize = e ? 66 : 84;
+    x.font = D(bigSize); const wBig = x.measureText(big).width;
+    x.font = B(800, 24); const wTop = x.measureText(top).width + top.length * 3, wSmall = x.measureText(small).width + small.length * 3;
+    const bw = Math.max(150, Math.max(wBig, wTop, wSmall) + 52), ch = 172, cx0 = P + 28, cy0 = photoY + 28, mid = cx0 + bw / 2;
+    x.fillStyle = 'rgba(20,22,29,.9)'; x.beginPath(); x.roundRect(cx0, cy0, bw, ch, 30); x.fill();
+    x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.fillStyle = '#9AA3B2'; x.font = B(800, 24); x.letterSpacing = '3px'; x.fillText(top, mid + 1.5, cy0 + 42);
+    x.fillStyle = '#2EE6D6'; x.letterSpacing = '0px'; x.font = D(bigSize); x.fillText(big, mid, cy0 + (e ? 113 : 120));
+    x.fillStyle = '#FFFFFF'; x.font = B(800, 24); x.letterSpacing = '3px'; x.fillText(small, mid + 1.5, cy0 + 152);
+    x.letterSpacing = '0px'; x.textAlign = 'left';
   }
   // Textos
   let y = photoY + photoH + 52;
