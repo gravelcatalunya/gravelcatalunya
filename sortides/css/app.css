@@ -61,7 +61,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn.on-dark:hover{border-color:var(--on-navy)}
 .btn.danger{background:transparent;color:var(--danger);border-color:currentColor}
 .btn.small{padding:7px 13px;font-size:.7rem;border-radius:10px}
-.btn.block{width:100%}
+.btn.block{width:100%;min-width:0;white-space:normal;text-align:center}
 .btn[disabled]{opacity:.55;cursor:wait;transform:none}
 .pill{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:var(--bg);border-radius:999px;padding:6px 14px;font:800 .68rem/1.3 var(--display);letter-spacing:.12em;text-transform:uppercase}
 
@@ -1108,7 +1108,12 @@ nav.main a{white-space:nowrap}
 
 /* ===== Eines de la sortida: botons com «Comparteix i descarrega» ===== */
 .rtb-list{display:flex;flex-direction:column;gap:10px}
-.ride-tools .btn.rtb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0}
+.ride-tools .btn.rtb{display:block;width:100%;min-width:0;margin:0;white-space:normal;text-align:center;text-wrap:balance;
+  line-height:1.35;padding:13px 14px;min-height:48px;font-size:.72rem;letter-spacing:.04em}
+.ride-tools .btn.rtb .rtb-i{display:inline-block;width:18px;height:18px;vertical-align:-4px;margin-right:9px}
+.ride-tools .btn.rtb .rtb-t{overflow-wrap:break-word}
+.ride-tools .btn.rtb.ghost .rtb-i{color:var(--brand-text,#0E8C84)}
+.ride-tools .btn.rtb.danger .rtb-i{color:currentColor}
 .rtb-e{font-size:1.15rem;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;letter-spacing:0}
 .rt-adm{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);color:#8A6D0B}
 
@@ -1676,3 +1681,18 @@ a.bell[aria-current="page"]{background:rgba(255,255,255,.12);border-color:#00BAA
 :root[data-theme="dark"] .cmts-off{background:rgba(224,49,49,.12)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cmts-off{background:rgba(224,49,49,.12)}}
 .cmts-card-off .comment{opacity:.75}
+
+/* Capçalera en mòbils estrets (amb sobre, campana, «Surt» i menú): tot hi ha de cabre sense desbordar */
+@media (max-width:430px){
+  .bar .row{gap:5px;padding:0 8px 0 12px}
+  .bar .brand{gap:7px;min-width:0;flex:0 1 auto}
+  .bar .brand img,.bar .brand .badge{width:46px;height:46px}
+  .bar .brand .word{font-size:.76rem;line-height:1.05}
+  .bar .who{gap:5px;flex:none}
+  .bar .bell{width:36px;height:36px;margin:0}
+  .bar .cta span,.bar #logout span{padding:7px 10px;font-size:.72rem;letter-spacing:.06em}
+  .bar .menubtn{width:40px;height:40px}
+}
+@media (max-width:374px){
+  .bar .brand .word{display:none}
+}

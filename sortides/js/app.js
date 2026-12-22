@@ -524,29 +524,40 @@ const RT_ICONS = {
 };
 // Icona del temps (sol i núvol) per a l'opció de la previsió meteorològica
 const WX_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.95 12.65A4 4 0 0 0 8.2 10"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg>';
+const RT_ICO = {
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+  redo: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+  ban: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+  swap: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  chatoff: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="m2 2 20 20"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
+};
 function rideToolsHTML(r, joined, open) {
   const key = esc(rideKey(r));
   // Botons com els de «Comparteix i descarrega», amb una icona de color al costat del text
   const btn = (o) => {
-    const inner = `<span class="rtb-e" aria-hidden="true">${o.emo}</span>${o.label}`;
+    const inner = `<svg class="rtb-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${RT_ICO[o.ico]}</svg><span class="rtb-t">${o.label}</span>`;
     const cls = `btn block rtb ${o.danger ? 'danger' : 'ghost'}`;
     return o.href ? `<a class="${cls}" href="${o.href}">${inner}</a>` : `<button type="button" class="${cls}" id="${o.id}">${inner}</button>`;
   };
   const own = [
-    btn({ emo: '✏️', label: 'Edita la sortida', href: `#edita-${key}` }),
-    btn({ emo: '📄', label: 'Duplica la sortida', href: `#duplica-${key}` }),
-    (r.collab ? r.participants.length : r.count) > (joined ? 1 : 0) ? btn({ emo: '🔔', label: r.collab ? 'Avisa les persones interessades' : 'Avisa les persones inscrites', id: 'msgRide' }) : '',
-    open ? (r.cancelled ? btn({ emo: '🔄', label: 'Reactiva la sortida', id: 'uncancel' })
-      : btn({ emo: '🚫', label: 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
+    btn({ ico: 'edit', label: r.collab ? 'Edita l’esdeveniment' : 'Edita la sortida', href: `#edita-${key}` }),
+    btn({ ico: 'copy', label: r.collab ? 'Duplica l’esdeveniment' : 'Duplica la sortida', href: `#duplica-${key}` }),
+    (r.collab ? r.participants.length : r.count) > (joined ? 1 : 0) ? btn({ ico: 'bell', label: r.collab ? 'Avisa les persones interessades' : 'Avisa les persones inscrites', id: 'msgRide' }) : '',
+    open ? (r.cancelled ? btn({ ico: 'redo', label: r.collab ? 'Reactiva l’esdeveniment' : 'Reactiva la sortida', id: 'uncancel' })
+      : btn({ ico: 'ban', label: r.collab ? 'Anul·la l’esdeveniment' : 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
     // Qui l'ha creada la pot esborrar si no s'hi ha apuntat ningú més (l'administració ho té a la seva secció)
-    !isAdmin() && r.count <= (joined ? 1 : 0) ? btn({ emo: '🗑️', label: 'Esborra la sortida', id: 'delRide', danger: true }) : '',
+    !isAdmin() && r.count <= (joined ? 1 : 0) ? btn({ ico: 'trash', label: r.collab ? 'Esborra l’esdeveniment' : 'Esborra la sortida', id: 'delRide', danger: true }) : '',
   ].join('');
   const adm = isAdmin() ? [
-    btn({ emo: '🔀', label: r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Avantatges', id: 'collabRide' }),
-    btn({ emo: '💬', label: r.commentsOn ? 'Desactiva els comentaris' : 'Activa els comentaris', id: 'cmtsRide' }),
-    btn({ emo: '🗑️', label: 'Esborra la sortida', id: 'delRide', danger: true }),
+    btn({ ico: 'swap', label: r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Avantatges', id: 'collabRide' }),
+    btn({ ico: r.commentsOn ? 'chatoff' : 'chat', label: r.commentsOn ? 'Desactiva els comentaris' : 'Activa els comentaris', id: 'cmtsRide' }),
+    btn({ ico: 'trash', label: r.collab ? 'Esborra l’esdeveniment' : 'Esborra la sortida', id: 'delRide', danger: true }),
   ].join('') : '';
-  return `<div class="ride-tools"><p class="rt-h">Gestiona la sortida</p><div class="rtb-list">${own}</div>
+  return `<div class="ride-tools"><p class="rt-h">${r.collab ? 'Gestiona l’esdeveniment' : 'Gestiona la sortida'}</p><div class="rtb-list">${own}</div>
     ${adm ? `<p class="rt-h rt-adm">Només administració</p><div class="rtb-list">${adm}</div>` : ''}</div>`;
 }
 // Portada: només el dia (o els dies), sense hora ni descripció, perquè sigui compacta
