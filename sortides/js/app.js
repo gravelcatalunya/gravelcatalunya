@@ -119,6 +119,23 @@ const active = () => (ME && !ME.blocked ? ME : null);
 const isAdmin = () => active()?.role === 'admin';
 const canEdit = (r) => !!active() && (isAdmin() || r.organizerId === ME.id);
 // Després de començar una sortida social, qui l'organitza o l'administració marca qui no s'hi va presentar
+// Esdeveniments (Avantatges): «Estic interessat/da». Ningú de fora veu qui ni quants; l'administració, sí.
+function interestCard(r, { joined, open, pub, u }) {
+  let act;
+  if (!pub && !r.cancelled) act = '<p class="muted" style="margin:0">Es podrà marcar quan l’esdeveniment es publiqui.</p>';
+  else if (r.cancelled) act = '<p class="muted" style="margin:0">Aquest esdeveniment s’ha anul·lat.</p>';
+  else if (!open) act = '<p class="muted" style="margin:0">Aquest esdeveniment ja s’ha fet.</p>';
+  else if (!ME) act = '<button class="btn block" id="needLogin3">Entra per marcar que t’interessa</button>';
+  else if (!u) act = '<p class="muted" style="margin:0">El teu compte està bloquejat.</p>';
+  else act = `<button class="btn block ${joined ? 'ghost' : ''}" id="toggleJoin" aria-pressed="${joined}">${joined ? '✓ T’interessa · Desmarca-ho' : 'Estic interessat/da'}</button>`;
+  const admin = isAdmin() ? `<div class="interest-adm"><b>${r.participants.length}</b> ${r.participants.length === 1 ? 'persona interessada' : 'persones interessades'} <span class="muted">· només ho veu l’administració</span>
+      ${r.participants.length ? `<details><summary>Qui són</summary><ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul></details>` : ''}</div>` : '';
+  return `<div class="card interest"><h2>T’interessa?</h2>
+    <p class="interest-txt">${joined ? 'Ho tens marcat: t’avisarem' : 'Marca «Estic interessat/da» i t’avisarem'} a la campana i per correu si hi ha canvis a l’esdeveniment (data, lloc o anul·lació) i el dia abans.</p>
+    ${act}
+    <p class="hint interest-priv">Ningú més veu qui hi està interessat/da.</p>
+    ${admin}</div>`;
+}
 const attendEditable = (r) => canEdit(r) && !r.cancelled && !r.collab && new Date(r.date) <= new Date();
 const roleLabel = (r) => (r === 'admin' ? 'Administració' : 'Persona registrada');
 const orgName = (r) => r.organizerName || 'Compte esborrat';
@@ -516,7 +533,7 @@ function rideToolsHTML(r, joined, open) {
   const own = [
     btn({ emo: '✏️', label: 'Edita la sortida', href: `#edita-${key}` }),
     btn({ emo: '📄', label: 'Duplica la sortida', href: `#duplica-${key}` }),
-    r.count > (joined ? 1 : 0) ? btn({ emo: '🔔', label: 'Avisa les persones inscrites', id: 'msgRide' }) : '',
+    (r.collab ? r.participants.length : r.count) > (joined ? 1 : 0) ? btn({ emo: '🔔', label: r.collab ? 'Avisa les persones interessades' : 'Avisa les persones inscrites', id: 'msgRide' }) : '',
     open ? (r.cancelled ? btn({ emo: '🔄', label: 'Reactiva la sortida', id: 'uncancel' })
       : btn({ emo: '🚫', label: 'Anul·la la sortida', id: 'cancelRide', danger: true })) : '',
     // Qui l'ha creada la pot esborrar si no s'hi ha apuntat ningú més (l'administració ho té a la seva secció)
@@ -716,13 +733,13 @@ async function detail(id, my) {
         </div>
       </section>
       <aside class="dside">
-        <div class="card"><h2>Inscrits/es</h2>
+        ${r.collab ? interestCard(r, { joined, open, pub, u }) : `<div class="card"><h2>Inscrits/es</h2>
           <div class="count"><b>${r.count}</b><span>${r.cancelled ? (r.count === 1 ? 'persona apuntada' : 'persones apuntades') : open ? (r.count === 1 ? 'persona hi va' : 'persones hi van') : (r.count === 1 ? 'persona hi va anar' : 'persones hi van anar')}</span></div>
           ${ME && r.participants.length && attendEditable(r) ? `<p class="hint att-hint">Desmarca qui no s’hi va presentar: la resta compta com a sortida feta.</p>
             <ul class="people att-list">${r.participants.map((p) => `<li>${p.name ? `<a href="#perfil-${esc(p.name)}">${esc(p.name)}${medalBadge(r, p.id)}</a>` : '<span>Compte esborrat</span>'}<button type="button" class="att${p.absent ? ' off' : ''}" data-att="${esc(p.id)}" aria-pressed="${!p.absent}" title="${p.absent ? 'Marca que sí que hi va anar' : 'Marca que no s’hi va presentar'}">${p.absent ? '✗ No hi va anar' : '✓ Hi va anar'}</button></li>`).join('')}</ul>`
           : ME && r.participants.length ? `<ul class="people">${r.participants.map((p) => (p.name ? `<li><a href="#perfil-${esc(p.name)}">${esc(p.name)}${medalBadge(r, p.id)}</a></li>` : '<li>Compte esborrat</li>')).join('')}</ul>` : ''}
           ${!ME && r.count ? '<p class="hint people-hint">Entra o registra’t per veure qui hi va.</p>' : ''}
-          ${joinHtml}</div>
+          ${joinHtml}</div>`}
         ${perksHTML(r)}
         <div class="card"><h2>Comparteix i descarrega</h2><div class="acts-grid">
           <button class="btn block" id="shareRide">Comparteix la sortida</button>
@@ -776,9 +793,13 @@ async function detail(id, my) {
   $('#toggleJoin')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try {
       if (joined) await store.leave(r.id, u.id); else await store.join(r.id, u.id);
-      toast(joined ? 'Has cancel·lat la inscripció a la sortida.' : 'Inscripció feta: ja tens plaça a la sortida.'); route(true);
+      toast(r.collab
+        ? (joined ? 'D’acord: ja no t’avisarem d’aquest esdeveniment.' : 'Fet! T’avisarem si hi ha canvis a l’esdeveniment.')
+        : (joined ? 'Has cancel·lat la inscripció a la sortida.' : 'Inscripció feta: ja tens plaça a la sortida.'));
+      route(true);
     } catch (err) { toast(errText(err)); }
   }));
+  $('#needLogin3')?.addEventListener('click', () => openLogin());
   $('#cSend')?.addEventListener('click', (e) => {
     const t = $('#cText').value.trim();
     if (!t) { const el = $('#cErr'); el.textContent = 'Escriu alguna cosa abans de publicar.'; el.hidden = false; return; }
@@ -1747,6 +1768,8 @@ const RIDE_FILTERS = [
 async function admRides(my, box) {
   const [rides, views] = await Promise.all([store.adminRides(), store.allViews().catch(() => ({}))]);
   if (my !== seq) return;
+  const interest = await (store.adminInterestCounts ? store.adminInterestCounts(rides.filter((r) => r.collab).map((r) => r.id)).catch(() => ({})) : {});
+  if (my !== seq) return;
   const upcoming = rides.filter((r) => isUpcoming(r) && !r.cancelled);
   let limit = 40;
   box.onclick = async (e) => {
@@ -1784,9 +1807,9 @@ async function admRides(my, box) {
         <div class="ainfo"><a href="#sortida-${esc(rideKey(r))}" class="aname">${esc(r.title)}</a>
           <span>${esc(cardWhen(r))}</span><span class="muted">Organitza ${esc(orgName(r))} · ${esc(r.province)}</span></div>
         <div class="ameta">${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : ''}${r.hidden ? '<span class="st blocked">Amagada</span>' : ''}${r.collab ? '<span class="st">Avantatges</span>' : ''}
-          <span title="Inscripcions">👥 ${r.count}</span><span title="Visites (${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies)">👁 ${fmtNum(views[r.id]?.total || 0)}</span></div>
+          ${r.collab ? `<span title="Persones interessades (només ho veu l’administració)">★ ${fmtNum(interest[r.id] || 0)} ${(interest[r.id] || 0) === 1 ? 'persona interessada' : 'persones interessades'}</span>` : `<span title="Inscripcions">👥 ${r.count}</span>`}<span title="Visites (${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies)">👁 ${fmtNum(views[r.id]?.total || 0)}</span></div>
         <div class="aacts"><a class="btn ghost small" href="#edita-${esc(rideKey(r))}">Edita</a>
-          ${r.count ? `<button class="btn ghost small" data-msg="${esc(r.id)}">Missatge</button><button class="btn ghost small" data-csv="${esc(r.id)}">Inscrits CSV</button>` : ''}
+          ${(r.collab ? interest[r.id] : r.count) ? `<button class="btn ghost small" data-msg="${esc(r.id)}">Missatge</button><button class="btn ghost small" data-csv="${esc(r.id)}">${r.collab ? 'Interessats/des CSV' : 'Inscrits CSV'}</button>` : ''}
           <button class="btn danger small" data-del="${esc(r.id)}">Esborra</button></div></li>`).join('') || '<li class="muted adm-empty">Cap sortida coincideix amb la cerca o el filtre.</li>';
     if (list.length > limit) $('#rList').insertAdjacentHTML('beforeend', `<li class="adm-more"><button type="button" class="btn ghost small" id="rMore">Mostra’n ${Math.min(40, list.length - limit)} més (de ${list.length - limit})</button></li>`);
   };
@@ -1800,7 +1823,7 @@ async function admRides(my, box) {
     if (e.target.closest('#rMore')) { limit += 40; draw(); return; }
     const find = (id) => rides.find((r) => r.id === id);
     const d = e.target.closest('[data-del]'); if (d) { deleteRide(find(d.dataset.del)); return; }
-    const m = e.target.closest('[data-msg]'); if (m) { openMessage(find(m.dataset.msg)); return; }
+    const m = e.target.closest('[data-msg]'); if (m) { const rr = find(m.dataset.msg); openMessage(rr.collab ? { ...rr, count: interest[rr.id] || 0 } : rr); return; }
     const c = e.target.closest('[data-csv]');
     if (c) {
       const r = find(c.dataset.csv);
@@ -1817,10 +1840,10 @@ async function admRides(my, box) {
 
 /* ---------- Missatge a les persones apuntades ---------- */
 function openMessage(r, alreadyIn = false) {
-  const n = Math.max(0, r.count - (alreadyIn ? 1 : 0));
+  const n = Math.max(0, (r.collab && r.participants ? r.participants.length : r.count) - (alreadyIn ? 1 : 0));
   dlg.onclose = null;
   dlg.innerHTML = `<div class="dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button><h2>Envia un missatge</h2>
-    <p><b>${esc(r.title)}</b> · ${esc(cardWhen(r))}<br>Ho rebran per correu ${alreadyIn ? `les ${n} persones apuntades (tu no)` : `fins a ${n} persones apuntades`}.</p>
+    <p><b>${esc(r.title)}</b> · ${esc(cardWhen(r))}<br>Ho rebran per correu ${alreadyIn ? `les ${n} persones ${r.collab ? 'interessades' : 'apuntades'} (tu no)` : `fins a ${n} persones ${r.collab ? 'interessades' : 'apuntades'}`}.</p>
     <form id="msgF" novalidate>
       <div class="field"><label for="msgS">Assumpte</label><input type="text" id="msgS" maxlength="100" required placeholder="Canvi del punt de trobada"></div>
       <div class="field"><label for="msgB">Missatge</label><textarea id="msgB" maxlength="2000" required style="min-height:140px" placeholder="Hola! Quedem a les 8:30 a l’aparcament de l’estació en lloc de la plaça…"></textarea>
@@ -3134,15 +3157,49 @@ function openLogin(tab = 'in') {
    Fitxes de botigues i locals amb un descompte per a la comunitat. La fitxa és pública;
    el codi només arriba (des de la base de dades) a les persones registrades. */
 let shopsCache = [];
+const shopF = { q: '', tag: '', prov: '', limit: 12, allTags: false };
+// Paraules clau: en minúscules, sense símbols, màxim 8 i de 2 a 30 caràcters
+const normTags = (v) => [...new Set(String(v || '').split(',').map((t) => t.trim().toLowerCase().replace(/\s+/g, ' ')).filter((t) => /^[a-zà-öø-ÿ0-9·'’ -]{2,30}$/.test(t)))].slice(0, 8);
 async function loadShops(my) {
   let list = [];
   try { list = await store.listShops(!!active() || isAdmin()); } catch (e) { if (my === seq && !isAdmin() && /PGRST205|42P01/.test(String(e?.code))) { $('#shopList').innerHTML = '<div class="empty">Aviat hi trobaràs establiments amb avantatges.</div>'; return; } if (my === seq) $('#shopList').innerHTML = `<div class="empty">No s’han pogut carregar els establiments. ${esc(errText(e))}</div>`; return; }
   if (my !== seq || !$('#shopList')) return;
   shopsCache = list;
+  // Paraules clau (de més a menys fets servir) i províncies presents
+  const tagN = new Map(); list.forEach((x) => (x.tags || []).forEach((t) => tagN.set(t, (tagN.get(t) || 0) + 1)));
+  const tags = [...tagN.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ca')).map(([t]) => t);
+  const provs = PROV.filter((p) => list.some((x) => x.province === p));
+  if (shopF.tag && !tagN.has(shopF.tag)) shopF.tag = '';
+  if (shopF.prov && !provs.includes(shopF.prov)) shopF.prov = '';
+  const tools = list.length > 4 || tags.length;
   $('#shopList').innerHTML = `${isAdmin() ? '<div class="shops-admin"><button type="button" class="btn" id="shopAdd">➕ Afegeix un establiment</button></div>' : ''}
-    ${list.length ? `<div class="shop-grid">${list.map(shopCard).join('')}</div>` : '<div class="empty">Aviat hi trobaràs botigues i establiments amb descomptes per a la comunitat.</div>'}`;
+    ${list.length ? `${tools ? `<div class="shop-tools">
+        <input class="search" id="shQ" type="search" placeholder="Cerca per nom, població o avantatge" value="${esc(shopF.q)}" aria-label="Cerca establiments">
+        ${provs.length > 1 ? `<select id="shProv" aria-label="Filtra per província"><option value="">Totes les províncies</option>${provs.map((p) => `<option ${shopF.prov === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
+      </div>
+      ${tags.length ? `<div class="chips shop-tagbar" role="group" aria-label="Filtra per tipus"><button type="button" class="chip" data-shtag="" aria-pressed="${!shopF.tag}">Tots</button>${tags.map((t, i) => `<button type="button" class="chip${i >= 10 && !shopF.allTags ? ' more-tag' : ''}" data-shtag="${esc(t)}" aria-pressed="${shopF.tag === t}" ${i >= 10 && !shopF.allTags && shopF.tag !== t ? 'hidden' : ''}>${esc(t.charAt(0).toUpperCase() + t.slice(1))} <small>${tagN.get(t)}</small></button>`).join('')}${tags.length > 10 && !shopF.allTags ? `<button type="button" class="chip ghost" id="shAllTags">+ ${tags.length - 10} més</button>` : ''}</div>` : ''}
+      <p class="adm-count" id="shCount" aria-live="polite"></p>` : ''}
+      <div class="shop-grid" id="shGrid"></div>
+      <div class="shop-more"><button type="button" class="btn ghost" id="shMore" hidden></button></div>`
+    : '<div class="empty">Aviat hi trobaràs botigues i establiments amb descomptes per a la comunitat.</div>'}`;
+  const draw = () => {
+    const q = normTxt(shopF.q);
+    const f = list.filter((x) => (!shopF.tag || (x.tags || []).includes(shopF.tag)) && (!shopF.prov || x.province === shopF.prov)
+      && (!q || normTxt([x.name, x.town, x.province, x.benefit, x.description, ...(x.tags || [])].join(' ')).includes(q)));
+    const shown = f.slice(0, shopF.limit);
+    if ($('#shGrid')) $('#shGrid').innerHTML = shown.map(shopCard).join('') || '<div class="empty">Cap establiment coincideix amb la cerca o el filtre.</div>';
+    if ($('#shCount')) $('#shCount').textContent = f.length === list.length ? `${fmtNum(list.length)} establiments` : `${fmtNum(f.length)} de ${fmtNum(list.length)} establiments`;
+    const m = $('#shMore'); if (m) { m.hidden = f.length <= shown.length; m.textContent = `Mostra’n més (${fmtNum(f.length - shown.length)})`; }
+  };
+  if (list.length) draw();
+  let qt; $('#shQ')?.addEventListener('input', (e) => { shopF.q = e.target.value; shopF.limit = 12; clearTimeout(qt); qt = setTimeout(draw, 150); });
+  $('#shProv')?.addEventListener('change', (e) => { shopF.prov = e.target.value; shopF.limit = 12; draw(); });
+  $('#shMore')?.addEventListener('click', () => { shopF.limit += 12; draw(); });
+  $('#shAllTags')?.addEventListener('click', (e) => { shopF.allTags = true; $$('.shop-tagbar .more-tag').forEach((b) => { b.hidden = false; }); e.currentTarget.remove(); });
   $('#shopAdd')?.addEventListener('click', () => openShopForm(null));
-  $('#shopList').addEventListener('click', async (e) => {
+  $('#shopList').onclick = async (e) => {
+    const tg = e.target.closest('[data-shtag]');
+    if (tg) { shopF.tag = tg.dataset.shtag; shopF.limit = 12; $$('[data-shtag]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shtag === shopF.tag))); draw(); return; }
     const c = e.target.closest('[data-shopcopy]');
     if (c) {
       const code = c.parentElement.querySelector('code');
@@ -3158,7 +3215,7 @@ async function loadShops(my) {
       if (!await confirmDlg(`Vols esborrar l’establiment «${x.name}»? No es pot desfer.`, 'Esborra’l')) return;
       try { await store.deleteShop(x.id, x.imagePath); toast('Establiment esborrat.'); loadShops(seq); } catch (err) { toast(errText(err)); }
     }
-  });
+  };
 }
 // Programació dels avantatges: visible des de / fins a (data i hora locals)
 const fromLocalInput = (v) => { if (!v) return null; const d = new Date(v); return isNaN(d) ? undefined : d.toISOString(); };
@@ -3200,6 +3257,7 @@ function shopCard(x) {
       <h3>${esc(x.name)}</h3>
       ${place ? `<p class="shop-place">📍 ${esc(place)}</p>` : ''}
       <p class="shop-benefit">🎁 ${esc(x.benefit)}</p>
+      ${(x.tags || []).length ? `<div class="shop-tags">${x.tags.map((t) => `<button type="button" class="shop-tag" data-shtag="${esc(t)}" title="Mostra els establiments «${esc(t)}»">${esc(t)}</button>`).join('')}</div>` : ''}
       ${x.description ? `<p class="shop-desc">${esc(x.description)}</p>` : ''}
       ${codeBox}
       <div class="shop-links">${addr ? `<a href="${esc(mapsLink(addr))}" target="_blank" rel="noopener">Com arribar-hi</a>` : ''}${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">Web</a>` : ''}</div>
@@ -3219,6 +3277,9 @@ function openShopForm(x) {
         <div class="field"><label for="shP">Província</label><select id="shP"><option value="">—</option>${PROV.map((p) => `<option ${v.province === p ? 'selected' : ''}>${p}</option>`).join('')}</select></div></div>
       ${field('shA', 'Adreça (opcional, per a «Com arribar-hi»)', 'text', `maxlength="160" value="${esc(v.address)}"`)}
       ${field('shW', 'Web (opcional, ha de començar per https://)', 'url', `maxlength="300" placeholder="https://" value="${esc(v.web)}"`)}
+      <div class="field"><label for="shK">Paraules clau (separades per comes, fins a 8)</label><input id="shK" maxlength="260" placeholder="tallers, botigues, cafès i restaurants…" value="${esc((v.tags || []).join(', '))}">
+        ${(() => { const all = [...new Set(shopsCache.flatMap((s) => s.tags || []))].sort((a, b) => a.localeCompare(b, 'ca')); return all.length ? `<div class="tag-sugg"><span class="hint">Ja fetes servir:</span> ${all.map((t) => `<button type="button" class="chip small" data-addtag="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>` : ''; })()}
+        <p class="hint">Serveixen per filtrar la llista. Fes servir sempre les mateixes paraules (per exemple «tallers», no «taller» en un i «tallers» en un altre).</p></div>
       <fieldset class="shop-secret"><legend>🔒 Només per a persones registrades</legend>
         ${field('shC', 'Codi o cupó (opcional)', 'text', `maxlength="60" placeholder="GRAVELCAT10" value="${esc(v.code)}"`)}
         <div class="field"><label for="shH">Com fer-lo servir (opcional)</label><textarea id="shH" maxlength="400" style="min-height:60px" placeholder="Ensenya’l a la botiga o fes-lo servir a la botiga en línia.">${esc(v.how)}</textarea></div>
@@ -3233,6 +3294,7 @@ function openShopForm(x) {
     </form></div>`;
   if (!dlg.open) dlg.showModal();
   $('#dlgX').addEventListener('click', () => dlg.close());
+  $$('[data-addtag]').forEach((b) => b.addEventListener('click', () => { const cur = normTags($('#shK').value); if (!cur.includes(b.dataset.addtag)) $('#shK').value = [...cur, b.dataset.addtag].join(', '); b.disabled = true; }));
   $('#shImg').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try { blob = await compressImage(f, 400, 400); $('#shImgPrev').innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="">`; } catch (err) { showLErr('No s’ha pogut llegir la imatge.'); }
@@ -3240,7 +3302,11 @@ function openShopForm(x) {
   $('#shopF').addEventListener('submit', (e) => {
     e.preventDefault();
     const d = { name: $('#shN').value.trim(), benefit: $('#shB').value.trim(), description: $('#shD').value.trim(), town: $('#shT').value.trim(), province: $('#shP').value,
-      address: $('#shA').value.trim(), web: $('#shW').value.trim(), code: $('#shC').value.trim(), how: $('#shH').value.trim(), active: $('#shOn').checked, imagePath: v.imagePath || '' };
+      address: $('#shA').value.trim(), web: $('#shW').value.trim(), code: $('#shC').value.trim(), how: $('#shH').value.trim(), active: $('#shOn').checked, imagePath: v.imagePath || '',
+      tags: normTags($('#shK').value), hadTags: !!(v.tags && v.tags.length) };
+    const rawTags = $('#shK').value.split(',').map((t) => t.trim()).filter(Boolean);
+    if (rawTags.length > 8) { showLErr('Com a màxim 8 paraules clau.'); $('#shK').focus(); return; }
+    if (rawTags.length !== d.tags.length && rawTags.length <= 8) { showLErr('Alguna paraula clau no és vàlida: fes servir lletres, números i espais (de 2 a 30 caràcters), sense repetir-ne.'); $('#shK').focus(); return; }
     if (d.name.length < 2) { showLErr('Escriu el nom de l’establiment.'); $('#shN').focus(); return; }
     if (d.benefit.length < 2) { showLErr('Explica breument quin avantatge hi ha.'); $('#shB').focus(); return; }
     if (d.web && !safeUrl(d.web)) { showLErr('La web ha de començar per https://'); $('#shW').focus(); return; }

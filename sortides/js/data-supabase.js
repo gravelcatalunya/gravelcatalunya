@@ -271,7 +271,7 @@ window.createSupabaseStore = function (cfg) {
       }
       const r = ok(res);
       if (id) return r.slug;
-      if (d.organizerId === meId) await sb.from('signups').insert({ ride_id: r.id, user_id: meId });
+      if (d.organizerId === meId && !d.collab) await sb.from('signups').insert({ ride_id: r.id, user_id: meId });
       return r.slug;
     },
     // Avantatges (només administració). perks = null els desactiva.
@@ -297,6 +297,13 @@ window.createSupabaseStore = function (cfg) {
     async addComment(rideId, userId, text, parentId = null) { ok(await sb.from('comments').insert({ ride_id: rideId, user_id: userId, body: text, ...(parentId ? { parent_id: parentId } : {}) })); },
     async editComment(id, text) { ok(await sb.from('comments').update({ body: text }).eq('id', id).select('id').single()); },
     async deleteComment(id) { ok(await sb.from('comments').delete().eq('id', id)); },
+    // Persones interessades en esdeveniments (només l'administració ho pot consultar)
+    async adminInterestCounts(ids) {
+      if (!ids.length) return {};
+      const { data, error } = await sb.rpc('admin_interest_counts', { p_ids: ids.slice(0, 300) });
+      if (error) return {};
+      return Object.fromEntries((data || []).map((x) => [x.ride_id, Number(x.n) || 0]));
+    },
     async adminUsers() {
       return ok(await sb.rpc('admin_list_users')).map((u) => ({
         id: u.id, name: u.name, username: u.username, email: u.email, role: u.role, blocked: u.blocked, rides: Number(u.rides_count) || 0,
@@ -341,7 +348,8 @@ window.createSupabaseStore = function (cfg) {
     // La fitxa és pública; el codi només el retorna la base de dades a persones registrades
     async listShops(withCodes = false) {
       const base = 'id,name,benefit,description,town,province,address,web,image_path,active,sort';
-      let res = await sb.from('shops').select(base + ',starts_at,ends_at').order('sort').order('name');
+      let res = await sb.from('shops').select(base + ',starts_at,ends_at,tags').order('sort').order('name');
+      if (res.error?.code === '42703') res = await sb.from('shops').select(base + ',starts_at,ends_at').order('sort').order('name');   // falta la migració de les paraules clau
       if (res.error?.code === '42703') res = await sb.from('shops').select(base).order('sort').order('name');   // falta la migració de la programació
       const rows = ok(res);
       let codes = {};
@@ -350,13 +358,17 @@ window.createSupabaseStore = function (cfg) {
         if (!c.error) (c.data || []).forEach((x) => { codes[x.shop_id] = { code: x.code, how: x.how }; });
       }
       return rows.map((x) => ({ id: x.id, name: x.name, benefit: x.benefit, description: x.description, town: x.town, province: x.province, address: x.address,
-        web: x.web || '', imagePath: x.image_path || '', image: imgUrl(x.image_path), active: x.active, startsAt: x.starts_at || null, endsAt: x.ends_at || null, code: codes[x.id]?.code || '', how: codes[x.id]?.how || '' }));
+        web: x.web || '', imagePath: x.image_path || '', image: imgUrl(x.image_path), active: x.active, startsAt: x.starts_at || null, endsAt: x.ends_at || null, tags: Array.isArray(x.tags) ? x.tags : [], code: codes[x.id]?.code || '', how: codes[x.id]?.how || '' }));
     },
     async saveShop(d, id) {
       const row = { name: d.name, benefit: d.benefit, description: d.description, town: d.town, province: d.province, address: d.address,
         web: d.web || null, image_path: d.imagePath || null, active: d.active, sort: d.sort || 0,
-        ...(d.startsAt || d.endsAt || d.hadWindow ? { starts_at: d.startsAt || null, ends_at: d.endsAt || null } : {}) };
-      const saved = id ? ok(await sb.from('shops').update(row).eq('id', id).select('id').single()) : ok(await sb.from('shops').insert(row).select('id').single());
+        ...(d.startsAt || d.endsAt || d.hadWindow ? { starts_at: d.startsAt || null, ends_at: d.endsAt || null } : {}),
+        ...(d.tags && d.tags.length ? { tags: d.tags } : d.hadTags ? { tags: [] } : {}) };
+      const send = (r) => (id ? sb.from('shops').update(r).eq('id', id).select('id').single() : sb.from('shops').insert(r).select('id').single());
+      let res = await send(row);
+      if (res.error?.code === 'PGRST204' && 'tags' in row) { const { tags, ...rest } = row; res = await send(rest); }   // falta la migració de les paraules clau
+      const saved = ok(res);
       ok(await sb.from('shop_codes').upsert({ shop_id: saved.id, code: d.code || '', how: d.how || '' }));
       return saved.id;
     },
