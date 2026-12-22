@@ -3,6 +3,12 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
 
+  // La web no es pot mostrar dins d'una altra pàgina (evita que algú la incrusti per enganyar la gent)
+  if (window.top !== window.self) {
+    document.body.innerHTML = '<p style="padding:24px;font:16px system-ui">Obre la web a <a href="https://www.gravelcatalunya.com/" target="_top">www.gravelcatalunya.com</a>.</p>';
+    return;
+  }
+
   /* ---------- Menú del mòbil ---------- */
   const menu = $('#menu'), menuBtn = $('#menuBtn');
   const setMenu = (open) => { menu.classList.toggle('open', open); menuBtn.setAttribute('aria-expanded', String(open)); menuBtn.setAttribute('aria-label', open ? 'Tanca el menú' : 'Obre el menú'); };

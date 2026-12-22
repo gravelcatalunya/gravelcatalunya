@@ -5,3 +5,4 @@ Disallow: /sortides/eines/
 Disallow: /eines-web/
 
 Sitemap: https://www.gravelcatalunya.com/sitemap.xml
+Sitemap: https://www.gravelcatalunya.com/sortides/sitemap-sortides.xml
