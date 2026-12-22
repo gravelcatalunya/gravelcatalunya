@@ -152,6 +152,27 @@ window.createDemoStore = function () {
     { id: 's1', announced: true, name: 'Pedals de Vic', benefit: '10% de descompte en recanvis i accessoris', description: 'Taller i botiga de bicicletes al centre de Vic. Revisions de gravel i bikepacking, i lloguer de bosses.', town: 'Vic', province: 'Barcelona', address: 'Carrer de la Riera, 12', web: 'https://www.gravelcatalunya.com', image: '', imagePath: '', active: true, code: 'GRAVELCAT10', how: 'Ensenya el codi a la botiga o fes-lo servir a la botiga en línia.' },
     { id: 's2', announced: true, name: 'Cafè del Camí', benefit: 'Cafè i entrepà per 6 €', description: 'Parada ciclista amb terrassa i aparcament de bicis just al costat de la Via Verda del Carrilet.', town: 'Girona', province: 'Girona', address: 'Plaça de l’Estació, 3', web: '', image: '', imagePath: '', active: true, code: '', how: 'Obre el teu perfil a l’app i ensenya’l a la barra: amb això n’hi ha prou.' },
   ];
+  if (S.shops && !S.shopsTagged) {   // paraules clau de mostra (demo)
+    S.shopsTagged = true;
+    const T = { s1: ['tallers', 'botigues'], s2: ['cafès i restaurants'] };
+    S.shops.forEach((x) => { if (!x.tags) x.tags = T[x.id] || []; });
+    const more = [
+      ['Bicis Garrotxa', 'Olot', 'Girona', '15% en lloguer de gravel', ['lloguer', 'tallers']],
+      ['Forn de la Plaça', 'Vic', 'Barcelona', 'Coca de recapte gratis amb l’esmorzar', ['cafès i restaurants']],
+      ['Cal Ciclista', 'Manresa', 'Barcelona', '10% en tota la botiga', ['botigues']],
+      ['Hostal del Priorat', 'Falset', 'Tarragona', 'Garatge per a bicis i 10% a l’habitació', ['allotjament']],
+      ['Fisio Pedal', 'Girona', 'Girona', 'Primera sessió a 30 €', ['salut i fisioteràpia']],
+      ['Taller Sant Celoni', 'Sant Celoni', 'Barcelona', 'Revisió completa per 35 €', ['tallers']],
+      ['Càmping Pirineu', 'La Seu d’Urgell', 'Lleida', 'Parcel·la amb 15% de descompte', ['allotjament']],
+      ['Bar La Parada', 'Tortosa', 'Tarragona', 'Refresc gratis amb l’entrepà', ['cafès i restaurants']],
+      ['Roba Ciclista Lleida', 'Lleida', 'Lleida', '12% en roba tècnica', ['botigues', 'roba']],
+      ['Nutrició Endurance', 'Reus', 'Tarragona', '20% en barretes i gels', ['nutrició', 'botigues']],
+      ['Masia del Camí', 'Ripoll', 'Girona', 'Esmorzar de forquilla a 9 €', ['cafès i restaurants', 'allotjament']],
+      ['Bike Fit Barcelona', 'Barcelona', 'Barcelona', '25 € de descompte en l’estudi', ['salut i fisioteràpia']],
+      ['Lloguer Delta', 'Deltebre', 'Tarragona', 'Segona hora de lloguer gratis', ['lloguer']],
+    ];
+    more.forEach(([name, town, province, benefit, tags], i) => S.shops.push({ id: 'sx' + i, announced: true, name, town, province, benefit, tags, description: '', address: '', web: '', code: 'GRAVELCAT', how: 'Ensenya aquest codi.', active: true }));
+  }
   const logAdd = (action, kind, targetId, label, detail = {}) => {
     const u = active(); if (!u || u.role !== 'admin') return;
     S.log.push({ id: (S.log.reduce((m, x) => Math.max(m, x.id), 0) || 0) + 1, at: new Date().toISOString(), actor: u.username, action, kind, targetId, label: String(label || '').slice(0, 140), detail });
@@ -194,13 +215,14 @@ window.createDemoStore = function () {
   const mapRide = (r) => ({
     id: r.id, slug: r.slug, date: r.date, endDate: r.endDate || null, title: r.title, description: r.description, imagePath: r.image, image: r.image,
     organizerId: r.organizerId, organizerName: nameOf(r.organizerId), track: r.track, start: r.start || '',
-    province: r.province, level: r.level, count: r.participants.length, trackSoon: !!r.trackSoon, trackOnlyHere: !!r.trackOnlyHere, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
+    province: r.province, level: r.level, count: r.collab ? 0 : r.participants.length, trackSoon: !!r.trackSoon, trackOnlyHere: !!r.trackOnlyHere, cancelled: !!r.cancelled, cancelReason: r.cancelReason || '',
     thumb: r.trackData ? window.GCTrack.thumbPath(r.trackData) : '',
     trackData: r.trackData || null, trackTitle: r.trackTitle || '', extraTracks: (r.extraTracks || []).map((x) => ({ ...x, gpxUrl: '' })),
     surface: r.surface || null, surfaceState: r.trackData ? (r.surface ? 'done' : 'pending') : 'none',
     km: r.trackData ? Math.round([r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.km || 0), 0) * 10) / 10 : null,
     up: r.trackData ? [r.trackData, ...(r.extraTracks || [])].reduce((n, x) => n + (x.up || 0), 0) : null,
     hasPerks: !!r.perks && liveWin(r.perks), collab: !!r.collab,
+    commentsOn: r.commentsOn == null ? !r.collab : !!r.commentsOn,
     reviewStatus: r.reviewStatus || 'published', reviewNote: r.reviewNote || '', hidden: !!r.hidden,
   });
 
@@ -290,8 +312,9 @@ window.createDemoStore = function () {
       // A la demo el ferm és d'exemple (a l'app real es calcula amb OpenStreetMap en triar el GPX)
       if (r.trackData && !r.surface) { r.surface = demoSurface(r); try { save(); } catch (e) { /* si el navegador va ple, es queda només en memòria */ } }
       const ride = mapRide(r);
-      ride.participants = loggedIn ? r.participants.map((p) => ({ id: p, name: nameOf(p), absent: (r.absent || []).includes(p) })) : [];
-      ride.comments = loggedIn ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
+      // Esdeveniments: ningú (fora de l'administració) veu qui hi està interessat, només si ho està ell/a
+      ride.participants = loggedIn ? r.participants.filter((p) => !r.collab || isAdmin() || p === S.session).map((p) => ({ id: p, name: nameOf(p), absent: (r.absent || []).includes(p) })) : [];
+      ride.comments = loggedIn && (ride.commentsOn || isAdmin()) ? r.comments.map((c) => ({ ...c, name: nameOf(c.userId) })) : [];
       ride.medalCounts = {};
       if (loggedIn && !((S.settings || {}).medals?.enabled === false)) {
         await Promise.all([...new Set([...r.participants, ...r.comments.map((c) => c.userId)])].map(async (id) => {
@@ -462,6 +485,13 @@ window.createDemoStore = function () {
       if (!!r.collab !== !!collab) logAdd(collab ? 'collab_on' : 'collab_off', 'ride', id, r.title);
       r.collab = !!collab; save(); return wait();
     },
+    async setComments(id, on) {
+      if (!isAdmin()) deny('Només l’administració pot canviar-ho.');
+      const r = S.rides.find((x) => x.id === id); if (!r) deny('No permès.');
+      const was = r.commentsOn == null ? !r.collab : !!r.commentsOn;
+      if (was !== !!on) logAdd(on ? 'comments_on' : 'comments_off', 'ride', id, r.title);
+      r.commentsOn = !!on; save(); return wait();
+    },
     async setCancelled(id, cancelled, reason) {
       const u = active(), r = S.rides.find((x) => x.id === id);
       if (!u || !(isAdmin() || r.organizerId === u.id)) deny('No permès.');
@@ -483,6 +513,7 @@ window.createDemoStore = function () {
     async addComment(rideId, userId, text, parentId = null) {
       if (!active()) deny('Has d’entrar per comentar.');
       const rr = S.rides.find((x) => x.id === rideId); if (!isPublic(rr) && !isAdmin()) deny('No permès.');
+      if (!(rr.commentsOn == null ? !rr.collab : rr.commentsOn)) deny('Els comentaris estan desactivats.');
       checkComment(text, userId);
       const cs = S.rides.find((x) => x.id === rideId).comments; let pid = parentId;
       if (pid) { const p = cs.find((c) => c.id === pid); if (!p) throw new Error('reply_invalid'); if (p.parentId) pid = p.parentId; }
@@ -502,6 +533,10 @@ window.createDemoStore = function () {
       const me = active(); if (!me) deny('No permès.');
       S.rides.forEach((r) => r.comments.forEach((c) => { if (c.id === id && c.userId !== me.id && me.role === 'admin') logAdd('comment_delete', 'comment', r.id, r.title, { author: nameOf(c.userId), text: String(c.text).slice(0, 200) }); }));
       S.rides.forEach((r) => { const gone = new Set(r.comments.filter((c) => c.id === id && (me.role === 'admin' || c.userId === me.id)).map((c) => c.id)); r.comments = r.comments.filter((c) => !gone.has(c.id) && !gone.has(c.parentId)); }); save(); return wait();
+    },
+    async adminInterestCounts(ids) {
+      if (!isAdmin()) return {};
+      return Object.fromEntries(S.rides.filter((r) => ids.includes(r.id)).map((r) => [r.id, r.participants.length]));
     },
     async adminUsers() {
       if (!isAdmin()) deny('Només per a l’administració.');

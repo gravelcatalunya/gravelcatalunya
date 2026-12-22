@@ -1203,6 +1203,17 @@ details.wx > summary h2{font:800 .8rem/1.2 var(--display);text-transform:upperca
 .avbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin:18px 0 12px;padding:10px 14px;border:1px dashed #C9A227;border-radius:14px;background:#FFFBEA;font-size:.9rem}
 .avbar.off{background:#FFF0F0;border-color:#E03131}
 .avblock.is-off > :not(.avbar){opacity:.55}
+/* Subapartat del bloc (previsió meteorològica dels esdeveniments): entrat cap a dins i lligat al bloc amb una línia */
+.avbar.avsub{position:relative;margin:-4px 0 16px 34px;padding:10px 14px;border-style:solid;border-color:var(--line);background:var(--surface);font-size:.86rem}
+.avbar.avsub::before{content:"";position:absolute;left:-22px;top:-14px;width:16px;height:calc(50% + 14px);border-left:2px solid #C9A227;border-bottom:2px solid #C9A227;border-bottom-left-radius:10px;opacity:.7}
+.avbar.avsub.off{background:var(--surface);border-color:#F1B5B5}
+.avbar.avsub.off::before{border-color:#E03131}
+.avsub-t{display:flex;align-items:center;gap:12px;min-width:0}
+.avsub-t small{display:flex;align-items:center;gap:5px;margin-top:2px;color:var(--muted);font-size:.8rem}
+.avsub-t small svg{width:15px;height:15px}
+.avsub-i{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#E8F7F6;color:#0E8C84}
+.avbar.avsub.off .avsub-i{background:#FDECEC;color:#C92A2A}
+@media (max-width:560px){.avbar.avsub{margin-left:22px}.avbar.avsub::before{left:-16px;width:12px}}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .avbar{background:rgba(201,162,39,.1)} :root:not([data-theme="light"]) .avbar.off{background:rgba(224,49,49,.12)}}
 :root[data-theme="dark"] .avbar{background:rgba(201,162,39,.1)}
 :root[data-theme="dark"] .avbar.off{background:rgba(224,49,49,.12)}
@@ -1220,22 +1231,22 @@ details.fold[open] .fold-body{margin-top:14px}
 .people-hint{margin:.4rem 0 0;font-size:.85rem;color:var(--muted)}
 
 /* Desplegables dels filtres (nivell i, en mòbil, província): mateix estil que les pastilles */
-.filters .sel{position:relative;display:inline-flex;align-items:center}
+:is(.filters,.shop-tools) .sel{position:relative;display:inline-flex;align-items:center}
 .filters .sel.prov-select{display:none}
-.filters .sel select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--muted);
+:is(.filters,.shop-tools) .sel select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--muted);
   border-radius:999px;padding:8px 34px 8px 14px;cursor:pointer;font:700 .68rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase;
   min-height:0;width:auto;field-sizing:content;transition:border-color .15s,color .15s,background .15s}
-.filters .sel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;margin-top:-5px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+:is(.filters,.shop-tools) .sel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;margin-top:-5px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
   transform:rotate(45deg);color:var(--muted);pointer-events:none;transition:color .15s}
-.filters .sel:hover select{color:var(--ink);border-color:var(--ink)}
-.filters .sel:hover::after{color:var(--ink)}
-.filters .sel.on select{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.filters .sel.on::after{color:var(--bg)}
-.filters .sel select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.filters .sel option{text-transform:none;letter-spacing:0;font:500 .95rem/1.3 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:var(--surface)}
+:is(.filters,.shop-tools) .sel:hover select{color:var(--ink);border-color:var(--ink)}
+:is(.filters,.shop-tools) .sel:hover::after{color:var(--ink)}
+:is(.filters,.shop-tools) .sel.on select{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:is(.filters,.shop-tools) .sel.on::after{color:var(--bg)}
+:is(.filters,.shop-tools) .sel select:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+:is(.filters,.shop-tools) .sel option{text-transform:none;letter-spacing:0;font:500 .95rem/1.3 "Plus Jakarta Sans",system-ui,sans-serif;color:var(--ink);background:var(--surface)}
 @media (max-width:767px){
-  .filters .sel,.filters .sel.prov-select{display:flex;width:100%}
-  .filters .sel select{width:100%;field-sizing:fixed;min-height:44px;border-radius:12px;font-size:.72rem;padding:8px 34px 8px 14px}
+  :is(.filters,.shop-tools) .sel,:is(.filters,.shop-tools) .sel.prov-select{display:flex;width:100%}
+  :is(.filters,.shop-tools) .sel select{width:100%;field-sizing:fixed;min-height:44px;border-radius:12px;font-size:.72rem;padding:8px 34px 8px 14px}
 }
 
 /* Emoticones dels comentaris: botó petit i selector a l'estil WhatsApp */
@@ -1634,7 +1645,9 @@ a.bell[aria-current="page"]{background:rgba(255,255,255,.12);border-color:#00BAA
 /* Establiments: cercador, paraules clau i paginació */
 .shop-tools{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
 .shop-tools .search{flex:1 1 260px;min-width:0}
-.shop-tools select{flex:0 1 220px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;color:var(--ink)}
+.shop-tools .sel{flex:0 0 auto}
+.shop-tools .sel select{height:48px;padding:0 40px 0 20px;font-size:.72rem}
+.shop-tools .sel::after{right:18px}
 .shop-tagbar{margin:0 0 10px;flex-wrap:wrap}
 .shop-tagbar small{opacity:.6;font-weight:600;margin-left:2px}
 .shop-tags{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
@@ -1644,14 +1657,22 @@ a.bell[aria-current="page"]{background:rgba(255,255,255,.12);border-color:#00BAA
 .shop-more .btn[hidden]{display:none}
 .tag-sugg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
 .chip.small{padding:4px 10px;font-size:.76rem}
-.shop-tools .search,.shop-tools select{height:48px;box-sizing:border-box}
+.shop-tools .search{height:48px;box-sizing:border-box}
+@media (max-width:767px){ .shop-tools .sel{flex:1 1 100%} .shop-tools .sel select{height:48px;border-radius:999px;padding:0 40px 0 20px} }
 
 /* Comparteix: dos botons i invitació a compartir */
-.share-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.share-two .btn{width:100%;justify-content:center}
+.share-two{display:grid;grid-template-columns:1fr;gap:10px}
+.share-two .btn{width:100%;min-width:0;justify-content:center;gap:10px;white-space:normal;text-align:center}
+.share-two .btn svg{flex:none;width:18px;height:18px}
 .share-nudge{margin:10px 0 0;font-size:.85rem}
 .share-more{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
 .dlg.invite{text-align:center}
 .dlg.invite p{margin:0 0 18px;color:var(--muted);line-height:1.5}
 .dlg.invite .textlink{display:block;margin:14px auto 0}
-@media (max-width:340px){ .share-two{grid-template-columns:1fr} }
+
+/* Comentaris desactivats (només ho veu l'administració) */
+.cmts-off{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 12px;border:1px dashed #E03131;border-radius:12px;background:#FFF0F0;color:var(--ink);font-size:.88rem;line-height:1.45}
+.cmts-off svg{flex:none;width:18px;height:18px;margin-top:1px;color:#C92A2A}
+:root[data-theme="dark"] .cmts-off{background:rgba(224,49,49,.12)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cmts-off{background:rgba(224,49,49,.12)}}
+.cmts-card-off .comment{opacity:.75}

@@ -42,6 +42,8 @@ window.createSupabaseStore = function (cfg) {
     level: r.difficulty, count: r.signups_count || 0, cancelled: !!r.cancelled, cancelReason: r.cancel_reason || '',
     km: r.distance_km != null ? Number(r.distance_km) : null, up: r.elevation_gain ?? null,
     gpxPath: r.gpx_path || null, hasPerks: !!r.has_perks, endDate: r.end_day || null, collab: !!r.is_collab,
+    // Comentaris: per defecte activats a les sortides i desactivats als esdeveniments (l'administració ho pot canviar a cada fitxa)
+    commentsOn: r.comments_on == null ? !r.is_collab : !!r.comments_on,
     reviewStatus: r.review_status || 'published', reviewNote: r.review_note || '', hidden: !!r.hidden,
     gpxUrl: r.gpx_path ? sb.storage.from(GPX).getPublicUrl(r.gpx_path, { download: `${r.slug || 'sortida'}.gpx` }).data.publicUrl : '',
     // Primer track (els km i el desnivell propis van dins de track_points; distance_km és el total de tots els tracks)
@@ -283,6 +285,10 @@ window.createSupabaseStore = function (cfg) {
     async setCollab(id, collab) {
       const r = ok(await sb.from('rides').update({ is_collab: !!collab }).eq('id', id).select('is_collab').single());
       if (!!r.is_collab !== !!collab) throw new Error('Només l’administració pot canviar-ho.');
+    },
+    async setComments(id, on) {
+      const r = ok(await sb.from('rides').update({ comments_on: !!on }).eq('id', id).select('comments_on').single());
+      if (!!r.comments_on !== !!on) throw new Error('Només l’administració pot canviar-ho.');
     },
     async setCancelled(id, cancelled, reason) {
       ok(await sb.from('rides').update({ cancelled, cancel_reason: cancelled ? (reason || null) : null }).eq('id', id).select('id').single());

@@ -522,6 +522,8 @@ const RT_ICONS = {
   move: '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
 };
+// Icona del temps (sol i núvol) per a l'opció de la previsió meteorològica
+const WX_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.95 12.65A4 4 0 0 0 8.2 10"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg>';
 function rideToolsHTML(r, joined, open) {
   const key = esc(rideKey(r));
   // Botons com els de «Comparteix i descarrega», amb una icona de color al costat del text
@@ -541,6 +543,7 @@ function rideToolsHTML(r, joined, open) {
   ].join('');
   const adm = isAdmin() ? [
     btn({ emo: '🔀', label: r.collab ? 'Torna-la a Sortides socials' : 'Passa-la a Avantatges', id: 'collabRide' }),
+    btn({ emo: '💬', label: r.commentsOn ? 'Desactiva els comentaris' : 'Activa els comentaris', id: 'cmtsRide' }),
     btn({ emo: '🗑️', label: 'Esborra la sortida', id: 'delRide', danger: true }),
   ].join('') : '';
   return `<div class="ride-tools"><p class="rt-h">Gestiona la sortida</p><div class="rtb-list">${own}</div>
@@ -628,7 +631,7 @@ async function home(my, collab = false) {
     </section>
     ${collab && !showEv && !showSh ? '<div class="empty" style="margin-top:18px">Aviat hi trobaràs avantatges per a la comunitat.</div>' : ''}
     <div class="avblock${collab && av.events === false ? ' is-off' : ''}" ${showEv ? '' : 'hidden'}>${avBar('events', 'Esdeveniments')}
-    ${collab && isAdmin() ? `<div class="avbar${wxS.events === false ? ' off' : ''}"><span><b>Previsió meteorològica</b> als esdeveniments · ${wxS.events === false ? `${EYE_OFF} Desactivada` : `${EYE} Es mostra a les fitxes`}</span>
+    ${collab && isAdmin() ? `<div class="avbar avsub${wxS.events === false ? ' off' : ''}"><span class="avsub-t"><span class="avsub-i" aria-hidden="true">${WX_ICON}</span><span><b>Previsió meteorològica</b> a les fitxes dels esdeveniments<small>${wxS.events === false ? `${EYE_OFF} Desactivada` : `${EYE} Es mostra a les fitxes`}</small></span></span>
       <button type="button" class="btn ${wxS.events === false ? '' : 'ghost '}small" id="wxEvToggle">${wxS.events === false ? 'Activa-la' : 'Desactiva-la'}</button></div>` : ''}
     ${next && !collab ? `<a class="feature" href="#sortida-${esc(rideKey(next))}">
       <div class="pic"><img src="${esc(safeImg(next.image))}" alt="" width="800" height="400" fetchpriority="high" decoding="async"></div>
@@ -693,7 +696,11 @@ async function detail(id, my) {
   else if (!u) joinHtml = `<p class="muted" style="margin:0">El teu compte està bloquejat.</p>`;
   else joinHtml = `<button class="btn block ${joined ? 'ghost' : ''}" id="toggleJoin">${joined ? 'Ja no hi vinc' : 'M’hi apunto'}</button>`;
 
-  const comments = !ME
+  // Comentaris desactivats en aquesta fitxa: la resta no veu el bloc; l'administració hi veu un avís i els comentaris que hi hagi
+  const cmtsOff = !r.commentsOn;
+  const comments = cmtsOff ? `<p class="cmts-off">${EYE_OFF}<span>Comentaris desactivats ${r.collab ? 'en aquest esdeveniment' : 'en aquesta sortida'}. Ningú no hi pot escriure i, de moment, només l’administració veu aquest bloc.</span></p>`
+      + (r.comments.length ? commentsHTML(r, null) : '')
+    : !ME
     ? `<p class="muted">Els comentaris són visibles per a les persones registrades.</p><button class="btn ghost" id="needLogin2">Entra per veure’ls i comentar</button>`
     : (r.comments.length ? commentsHTML(r, u) : `<p class="muted">Encara no hi ha comentaris.</p>`)
       + (u ? `<div class="field" style="margin-top:16px"><label for="cText">Escriu un comentari general</label><textarea id="cText" maxlength="1000" style="min-height:90px" placeholder="Dubtes de la ruta, cotxes compartits, punt de trobada…"></textarea>${emojiBar()}<span class="err" id="cErr" hidden></span></div><button class="btn" id="cSend">Publica el comentari</button>` : '');
@@ -742,7 +749,7 @@ async function detail(id, my) {
           ${joinHtml}</div>`}
         ${perksHTML(r)}
         <div class="card share-card"><h2>${r.collab ? 'Comparteix l’esdeveniment' : 'Comparteix la sortida'}</h2>
-          <div class="share-two"><button class="btn" id="shareRide">Comparteix</button><button class="btn ghost" id="copyRide">Copia l’enllaç</button></div>
+          <div class="share-two"><button class="btn block" id="shareRide">${SH_ICON}Comparteix</button><button class="btn ghost block" id="copyRide">${LK_ICON}Copia l’enllaç</button></div>
           ${open && !r.cancelled ? `<p class="hint share-nudge">${r.collab ? 'Coneixes algú a qui li pot interessar? Fes-l’hi arribar.' : 'Com més serem, millor: convida la teva colla!'}</p>` : ''}
           ${(open && !r.cancelled) || r.trackData ? `<div class="acts-grid share-more">
             ${open && !r.cancelled ? '<button class="btn ghost block" id="icsRide">Afegeix al teu calendari</button>' : ''}
@@ -763,7 +770,7 @@ async function detail(id, my) {
         ${open && !r.cancelled && wxOn ? '<details class="card wx" id="wxCard"><summary><h2>Previsió meteorològica</h2><span class="wx-hint">Mostra el temps previst per al dia i l’hora de sortida</span></summary><div id="wxBody"><p class="muted">Carregant la previsió…</p></div></details>' : ''}
         <details class="card fold" id="trkCard" open><summary><h2>Recorregut</h2><span class="wx-hint">Mapa, altimetria i ferm del recorregut</span></summary><div class="fold-body">${r.trackData ? `<div id="trk"></div>${surfaceHTML(r)}` : noGpx}</div></details>
         <div class="card"><h2>La sortida</h2><div class="rich">${cleanRich(r.description)}</div></div>
-        <div class="card"><h2>Comentaris</h2>${comments}</div>
+        ${!cmtsOff || isAdmin() ? `<div class="card${cmtsOff ? ' cmts-card-off' : ''}"><h2>Comentaris</h2>${comments}</div>` : ''}
       </div>
     </div></div>`;
   const tracks = allTracks(r);
@@ -783,6 +790,10 @@ async function detail(id, my) {
   }));
   $('#rejectRide')?.addEventListener('click', () => openReject(r));
   if (isAdmin() && pub) store.rideViews(r.id).then((v) => { if (my === seq && $('#abViews')) $('#abViews').innerHTML = viewsHTML(v); }).catch(() => { if ($('#abViews')) $('#abViews').textContent = ''; });
+  $('#cmtsRide')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    try { await store.setComments(r.id, !r.commentsOn); toast(r.commentsOn ? 'Comentaris desactivats en aquesta fitxa.' : 'Comentaris activats: ja s’hi pot escriure.'); route(true); }
+    catch (err) { toast(errText(err)); }
+  }));
   $('#collabRide')?.addEventListener('click', async (e) => {
     busy(e.currentTarget, async () => {
       try { await store.setCollab(r.id, !r.collab); toast(r.collab ? 'Ara surt a Sortides.' : 'Ara surt a Avantatges.'); route(true); }
@@ -1045,6 +1056,8 @@ async function shareUrl(r) {
   return (await hasPretty(r)) ? prettyUrl(r) : appUrl(r);
 }
 let justPublished = null, inviteNext = null;
+const SH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/></svg>';
+const LK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 // Text que acompanya l'enllaç: títol, quan, on i (a les sortides socials) quanta gent hi va
 function shareText(r) {
   if (r.cancelled) return `ANUL·LADA: ${r.title} · ${rideWhen(r)}`;
@@ -1083,7 +1096,7 @@ function invite(r, url, why) {
   dlg.onclose = null;
   dlg.innerHTML = `<div class="dlg invite"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button>
     <h2>${T[0]}</h2><p>${T[1]}</p>
-    <div class="share-two"><button class="btn" id="invShare">Comparteix</button><button class="btn ghost" id="invCopy">Copia l’enllaç</button></div>
+    <div class="share-two"><button class="btn block" id="invShare">${SH_ICON}Comparteix</button><button class="btn ghost block" id="invCopy">${LK_ICON}Copia l’enllaç</button></div>
     <button type="button" class="textlink" id="invNo">Ara no</button></div>`;
   dlg.showModal();
   $('#dlgX').addEventListener('click', () => dlg.close());
@@ -1926,6 +1939,8 @@ function logText(e) {
     case 'show': return `ha tornat a mostrar ${ride()}`;
     case 'collab_on': return `ha passat ${ride()} a Avantatges`;
     case 'collab_off': return `ha tornat ${ride()} a Sortides socials`;
+    case 'comments_on': return `ha activat els comentaris de ${ride()}`;
+    case 'comments_off': return `ha desactivat els comentaris de ${ride()}`;
     case 'cancel': return `ha anul·lat ${ride()}${d.reason ? ` ${extra('Motiu: ' + d.reason)}` : ''}`;
     case 'uncancel': return `ha reactivat ${ride()}`;
     case 'edit': return `ha editat ${ride()}${Array.isArray(d.fields) && d.fields.length ? ` <span class="lg-f">(${esc([...new Set(d.fields.map((f) => LOG_FIELDS[f] || f))].join(', '))})</span>` : ''}`;
@@ -3213,7 +3228,7 @@ async function loadShops(my) {
   $('#shopList').innerHTML = `${isAdmin() ? '<div class="shops-admin"><button type="button" class="btn" id="shopAdd">➕ Afegeix un establiment</button></div>' : ''}
     ${list.length ? `${tools ? `<div class="shop-tools">
         <input class="search" id="shQ" type="search" placeholder="Cerca per nom, població o avantatge" value="${esc(shopF.q)}" aria-label="Cerca establiments">
-        <select id="shProv" aria-label="Filtra per província"><option value="">Totes les províncies</option>${provs.map((p) => `<option value="${esc(p)}" ${shopF.prov === p ? 'selected' : ''} ${provN(p) ? '' : 'disabled'}>${esc(p)} (${provN(p)})</option>`).join('')}</select>
+        <span class="sel${shopF.prov ? ' on' : ''}" id="shProvW"><select id="shProv" aria-label="Filtra per província"><option value="">Totes les províncies</option>${provs.map((p) => `<option value="${esc(p)}" ${shopF.prov === p ? 'selected' : ''} ${provN(p) ? '' : 'disabled'}>${esc(p)} (${provN(p)})</option>`).join('')}</select></span>
       </div>
       ${tags.length ? `<div class="chips shop-tagbar" role="group" aria-label="Filtra per tipus"><button type="button" class="chip" data-shtag="" aria-pressed="${!shopF.tag}">Tots</button>${tags.map((t, i) => `<button type="button" class="chip${i >= 10 && !shopF.allTags ? ' more-tag' : ''}" data-shtag="${esc(t)}" aria-pressed="${shopF.tag === t}" ${i >= 10 && !shopF.allTags && shopF.tag !== t ? 'hidden' : ''}>${esc(t.charAt(0).toUpperCase() + t.slice(1))} <small>${tagN.get(t)}</small></button>`).join('')}${tags.length > 10 && !shopF.allTags ? `<button type="button" class="chip ghost" id="shAllTags">+ ${tags.length - 10} més</button>` : ''}</div>` : ''}
       <p class="adm-count" id="shCount" aria-live="polite"></p>` : ''}
@@ -3231,7 +3246,7 @@ async function loadShops(my) {
   };
   if (list.length) draw();
   let qt; $('#shQ')?.addEventListener('input', (e) => { shopF.q = e.target.value; shopF.limit = 12; clearTimeout(qt); qt = setTimeout(draw, 150); });
-  $('#shProv')?.addEventListener('change', (e) => { shopF.prov = e.target.value; shopF.limit = 12; draw(); });
+  $('#shProv')?.addEventListener('change', (e) => { shopF.prov = e.target.value; $('#shProvW')?.classList.toggle('on', !!shopF.prov); shopF.limit = 12; draw(); });
   $('#shMore')?.addEventListener('click', () => { shopF.limit += 12; draw(); });
   $('#shAllTags')?.addEventListener('click', (e) => { shopF.allTags = true; $$('.shop-tagbar .more-tag').forEach((b) => { b.hidden = false; }); e.currentTarget.remove(); });
   $('#shopAdd')?.addEventListener('click', () => openShopForm(null));
