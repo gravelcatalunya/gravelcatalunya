@@ -741,11 +741,14 @@ async function detail(id, my) {
           ${!ME && r.count ? '<p class="hint people-hint">Entra o registra’t per veure qui hi va.</p>' : ''}
           ${joinHtml}</div>`}
         ${perksHTML(r)}
-        <div class="card"><h2>Comparteix i descarrega</h2><div class="acts-grid">
-          <button class="btn block" id="shareRide">Comparteix la sortida</button>
-          ${open && !r.cancelled ? '<button class="btn ghost block" id="icsRide">Afegeix al teu calendari</button>' : ''}
-          ${r.trackData ? `<button class="btn ghost block" id="gpxRide">${r.extraTracks?.length ? `Descarrega els GPX (${r.extraTracks.length + 1})` : 'Descarrega el GPX'}</button>` : ''}
-        </div></div>
+        <div class="card share-card"><h2>${r.collab ? 'Comparteix l’esdeveniment' : 'Comparteix la sortida'}</h2>
+          <div class="share-two"><button class="btn" id="shareRide">Comparteix</button><button class="btn ghost" id="copyRide">Copia l’enllaç</button></div>
+          ${open && !r.cancelled ? `<p class="hint share-nudge">${r.collab ? 'Coneixes algú a qui li pot interessar? Fes-l’hi arribar.' : 'Com més serem, millor: convida la teva colla!'}</p>` : ''}
+          ${(open && !r.cancelled) || r.trackData ? `<div class="acts-grid share-more">
+            ${open && !r.cancelled ? '<button class="btn ghost block" id="icsRide">Afegeix al teu calendari</button>' : ''}
+            ${r.trackData ? `<button class="btn ghost block" id="gpxRide">${r.extraTracks?.length ? `Descarrega els GPX (${r.extraTracks.length + 1})` : 'Descarrega el GPX'}</button>` : ''}
+          </div>` : ''}
+        </div>
         <div class="card"><h2>Informació</h2><dl class="info">
           <div><dt>Organitza</dt><dd>${esc(orgName(r))}</dd></div>
           <div><dt>Track</dt><dd>${trackLink}</dd></div>
@@ -770,6 +773,7 @@ async function detail(id, my) {
   $('#needLogin')?.addEventListener('click', () => openLogin());
   $('#needLogin2')?.addEventListener('click', () => openLogin());
   $('#needLogin3')?.addEventListener('click', () => openLogin());
+  if (inviteNext && inviteNext === rideKey(r) && joined) { inviteNext = null; setTimeout(() => invite(r, shUrl, r.collab ? 'interest' : 'joined'), 500); }
   $('#editPerks')?.addEventListener('click', () => openPerks(r));
   $('#hideRide')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try { await store.setHidden(r.id, !r.hidden); toast(r.hidden ? 'Ara la sortida és visible.' : 'Sortida amagada: ara només la veu l’administració.'); route(true); } catch (err) { toast(errText(err)); }
@@ -793,6 +797,7 @@ async function detail(id, my) {
   $('#toggleJoin')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
     try {
       if (joined) await store.leave(r.id, u.id); else await store.join(r.id, u.id);
+      if (!joined) inviteNext = rideKey(r);
       toast(r.collab
         ? (joined ? 'D’acord: ja no t’avisarem d’aquest esdeveniment.' : 'Fet! T’avisarem si hi ha canvis a l’esdeveniment.')
         : (joined ? 'Has cancel·lat la inscripció a la sortida.' : 'Inscripció feta: ja tens plaça a la sortida.'));
@@ -842,7 +847,11 @@ async function detail(id, my) {
     try { await store.deleteComment(b.dataset.delc); toast('Comentari esborrat.'); route(true); } catch (err) { toast(errText(err)); }
   }));
   $('#delRide')?.addEventListener('click', () => deleteRide(r));
-  $('#shareRide').addEventListener('click', () => openShare(r));
+  // L'enllaç es prepara abans: si s'espera la xarxa després del clic, alguns mòbils no obren el menú de compartir
+  let shUrl = appUrl(r); shareUrl(r).then((u) => { shUrl = u; }).catch(() => {});
+  $('#shareRide').addEventListener('click', () => shareNow(r, shUrl));
+  $('#copyRide').addEventListener('click', () => copyLink(shUrl));
+  if (justPublished && justPublished === rideKey(r) && pub && !r.cancelled) { justPublished = null; setTimeout(() => invite(r, shUrl, 'published'), 400); }
   $$('[data-att]').forEach((b) => b.addEventListener('click', async () => {
     const p = r.participants.find((x) => x.id === b.dataset.att); if (!p) return;
     const absent = !p.absent; b.disabled = true;
@@ -1035,26 +1044,52 @@ function icsFor(r) {
 async function shareUrl(r) {
   return (await hasPretty(r)) ? prettyUrl(r) : appUrl(r);
 }
-async function openShare(r) {
-  const url = await shareUrl(r);
-  const text = `${r.cancelled ? 'ANUL·LADA: ' : ''}${r.title} · ${rideWhen(r)}`;
+let justPublished = null, inviteNext = null;
+// Text que acompanya l'enllaç: títol, quan, on i (a les sortides socials) quanta gent hi va
+function shareText(r) {
+  if (r.cancelled) return `ANUL·LADA: ${r.title} · ${rideWhen(r)}`;
+  const lines = [`${r.collab ? '🎟️' : '🚴'} ${r.title}`, `📅 ${rideWhen(r)}`];
+  if (r.start || r.province) lines.push(`📍 ${r.start || r.province}`);
+  if (!r.collab && r.count >= 3) lines.push(`👥 Ja hi van ${r.count} persones`);
+  lines.push(r.collab ? 'Tota la informació a Gravel Catalunya:' : 'Apunta-t’hi a Gravel Catalunya:');
+  return lines.join('\n');
+}
+async function shareNow(r, url) {
+  const text = shareText(r);
+  if (navigator.share) {
+    try { await navigator.share({ title: r.title, text, url }); return true; }
+    catch (e) { if (e && e.name === 'AbortError') return false; }   // l'ha tancat: no cal fer res més
+  }
+  // Ordinadors sense menú de compartir: es copia el text amb l'enllaç
+  await copyLink(`${text}\n${url}`, 'Text i enllaç copiats: enganxa’ls on vulguis.');
+  return true;
+}
+async function copyLink(url, msg = 'Enllaç copiat.') {
+  try { await navigator.clipboard.writeText(url); toast(msg); return; } catch (e) { /* alternativa a sota */ }
+  const t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+  document.body.appendChild(t); t.select();
+  let okc = false; try { okc = document.execCommand('copy'); } catch (e) { /* res */ }
+  t.remove();
+  toast(okc ? msg : 'No s’ha pogut copiar. Mantén premut l’enllaç a la barra d’adreces per copiar-lo.');
+}
+// Invitació a compartir en el moment de més ganes: just després d'apuntar-se, de marcar interès o de publicar
+function invite(r, url, why) {
+  if (dlg.open) return;
+  const T = {
+    joined: ['Ja hi tens plaça! 🎉', 'Les sortides són més bones amb companyia. Vols convidar algú?'],
+    interest: ['Fet! T’avisarem dels canvis', 'Coneixes algú a qui li pot interessar? Fes-l’hi arribar.'],
+    published: ['La sortida ja és publicada! 🎉', 'Comparteix-la ara perquè s’hi apunti més gent: als grups de WhatsApp, Telegram o a les xarxes.'],
+  }[why];
   dlg.onclose = null;
-  dlg.innerHTML = `<div class="dlg"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button>
-    <h2>Comparteix</h2><p>${esc(r.title)}</p>
-    <div class="share-grid">
-      ${navigator.share ? '<button class="share-btn" id="shNative"><span class="ico">⇪</span>Comparteix…</button>' : ''}
-      <a class="share-btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text + '\n' + url)}"><span class="ico">W</span>WhatsApp</a>
-      <a class="share-btn tg" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}"><span class="ico">T</span>Telegram</a>
-      <button class="share-btn" id="shCopy"><span class="ico">⧉</span>Copia l’enllaç</button>
-    </div>
-    <input class="share-url" readonly value="${esc(url)}" aria-label="Enllaç de la sortida"></div>`;
+  dlg.innerHTML = `<div class="dlg invite"><button type="button" class="dlg-x" id="dlgX" aria-label="Tanca">×</button>
+    <h2>${T[0]}</h2><p>${T[1]}</p>
+    <div class="share-two"><button class="btn" id="invShare">Comparteix</button><button class="btn ghost" id="invCopy">Copia l’enllaç</button></div>
+    <button type="button" class="textlink" id="invNo">Ara no</button></div>`;
   dlg.showModal();
   $('#dlgX').addEventListener('click', () => dlg.close());
-  $('#shNative')?.addEventListener('click', () => navigator.share({ title: r.title, text, url }).then(() => dlg.close()).catch(() => {}));
-  $('#shCopy').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(url); toast('Enllaç copiat.'); dlg.close(); }
-    catch (e) { const i = $('.share-url'); i.select(); toast('Selecciona l’enllaç i copia’l.'); }
-  });
+  $('#invNo').addEventListener('click', () => dlg.close());
+  $('#invShare').addEventListener('click', async () => { if (await shareNow(r, url)) dlg.close(); });
+  $('#invCopy').addEventListener('click', async () => { await copyLink(url); dlg.close(); });
 }
 
 /* ---------------- Formulari ---------------- */
@@ -1349,6 +1384,7 @@ async function form(id, my, dup = false) {
         if (uploaded && v.imagePath && v.imagePath !== uploaded) store.removeImage(v.imagePath).catch(() => {});
         if (v.gpxPath && v.gpxPath !== d.gpxPath) store.removeGpx(v.gpxPath).catch(() => {});
         toast(r ? 'Canvis desats.' : 'Sortida publicada.');
+        if (!r) justPublished = String(savedId);
         location.hash = '#sortida-' + savedId;
       } catch (err) {
         if (uploaded) store.removeImage(uploaded).catch(() => {});

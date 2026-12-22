@@ -1645,3 +1645,13 @@ a.bell[aria-current="page"]{background:rgba(255,255,255,.12);border-color:#00BAA
 .tag-sugg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 2px}
 .chip.small{padding:4px 10px;font-size:.76rem}
 .shop-tools .search,.shop-tools select{height:48px;box-sizing:border-box}
+
+/* Comparteix: dos botons i invitació a compartir */
+.share-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.share-two .btn{width:100%;justify-content:center}
+.share-nudge{margin:10px 0 0;font-size:.85rem}
+.share-more{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.dlg.invite{text-align:center}
+.dlg.invite p{margin:0 0 18px;color:var(--muted);line-height:1.5}
+.dlg.invite .textlink{display:block;margin:14px auto 0}
+@media (max-width:340px){ .share-two{grid-template-columns:1fr} }
