@@ -254,7 +254,7 @@ function renderHeader() {
   if (active()) links.push(['proposa', 'Nova sortida']);
   if (isAdmin()) links.push(['administracio', 'Administració']);
   if (ME) links.push(['compte', 'El meu compte']);
-  const cur = h.startsWith('sortida-') ? navRide : h.startsWith('administracio-') ? 'administracio' : h;
+  const cur = h.startsWith('sortida-') || h.startsWith('esdeveniment-') ? navRide : h.startsWith('administracio-') ? 'administracio' : h;
   const html = links.map(([k, t]) => `<a href="#${k}" ${cur === k ? 'aria-current="page"' : ''}>${t}</a>`).join('');
   $('#nav').innerHTML = html; $('#menu').innerHTML = html;
   $('#bar').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false');
@@ -570,7 +570,7 @@ function cardWhen(r) {
 function rideCard(r, past = false) {
   const d = new Date(r.date);
   const meta = [esc(r.start || r.province), ...statsLine(r)].join(' • ');
-  return `<a class="rcard${past ? ' past' : ''}${r.cancelled ? ' cancelled' : ''}" href="#sortida-${esc(rideKey(r))}">
+  return `<a class="rcard${past ? ' past' : ''}${r.cancelled ? ' cancelled' : ''}" href="#${ridePre(r)}${esc(rideKey(r))}">
     <div class="pic"><img loading="lazy" decoding="async" width="800" height="400" src="${esc(safeImg(r.image))}" alt="">
       <span class="dchip${r.endDate ? ' multi' : ''}">${chipHTML(r)}</span>${r.cancelled ? '<span class="xbadge">Anul·lada</span>' : r.hasPerks ? '<span class="pbadge">Avantatges</span>' : ''}</div>
     <div class="body">
@@ -990,9 +990,10 @@ function downloadGpx(r) {
    genera l’acció de GitHub. Si aquesta pàgina encara no existeix (sortida acabada de
    crear), es queda l’adreça amb #, que sempre funciona. */
 const BASE = location.pathname.replace(/[^/]*$/, '');
-const PRETTY_RE = /\/sortida-([a-z0-9-]{1,100})(?:\.html)?$/i;
-const appUrl = (r) => location.origin + BASE + '#sortida-' + rideKey(r);
-const prettyUrl = (r) => location.origin + BASE + 'sortida-' + rideKey(r);
+const PRETTY_RE = /\/(sortida|esdeveniment)-([a-z0-9-]{1,100})(?:\.html)?$/i;
+const ridePre = (r) => (r && r.collab ? 'esdeveniment-' : 'sortida-');
+const appUrl = (r) => location.origin + BASE + '#' + ridePre(r) + rideKey(r);
+const prettyUrl = (r) => location.origin + BASE + ridePre(r) + rideKey(r);
 const prettyOk = new Map();
 async function hasPretty(r) {
   if (DEMO || !/^https?:$/.test(location.protocol)) return false;
@@ -1007,14 +1008,14 @@ async function prettify(r, my) {
   const ok = await hasPretty(r);
   if (my !== seq) return;
   const page = PRETTY_RE.test(location.pathname) ? BASE : location.pathname;
-  const want = ok ? BASE + 'sortida-' + rideKey(r) : page + '#sortida-' + rideKey(r);
+  const want = ok ? BASE + ridePre(r) + rideKey(r) : page + '#' + ridePre(r) + rideKey(r);
   if (location.pathname + location.hash !== want) { history.replaceState(history.state, '', want); lastHref = location.href; }
 }
 function currentRoute() {
   const h = location.hash.slice(1);
   if (h) return h;
   const m = location.pathname.match(PRETTY_RE);
-  return m ? 'sortida-' + m[1].toLowerCase() : 'inici';
+  return m ? m[1].toLowerCase() + '-' + m[2].toLowerCase() : 'inici';
 }
 function icsFor(r) {
   const t = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -1138,7 +1139,7 @@ async function form(id, my, dup = false) {
   const multiOn = extras.length > 0 || !!v.trackTitle;
   const dateVal = v.date ? toLocalInput(new Date(v.date)) : '';
   $('#app').innerHTML = `<div class="wrap">
-    <a class="back" href="${r || src ? '#sortida-' + esc(rideKey(r || src)) : '#inici'}">← ${r || src ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
+    <a class="back" href="${r || src ? '#' + ridePre(r || src) + esc(rideKey(r || src)) : '#inici'}">← ${r || src ? 'Torna a la fitxa' : 'Totes les sortides'}</a>
     <form class="formcard" id="rf" novalidate style="margin-top:0">
       <h1>${r ? 'Edita la sortida' : src ? 'Duplica la sortida' : 'Nova sortida'}</h1>
       ${src ? `<p class="dupnote"><b>És una còpia de «${esc(src.title)}».</b> Tria la nova data i canvia el que calgui. La sortida original no es modifica i la còpia comença sense inscripcions ni comentaris.</p>` : ''}
@@ -1186,7 +1187,7 @@ async function form(id, my, dup = false) {
       <div class="field" data-f="province"><label for="fProv">Província</label><select id="fProv"><option value="">Tria’n una</option>${PROV.map((p) => `<option ${p === v.province ? 'selected' : ''}>${p}</option>`).join('')}</select><span class="err" hidden></span></div>
       <fieldset class="field" data-f="level"><legend>Dificultat</legend>
         <div class="levels">${LEV.map((l, i) => `<label><input type="radio" name="lev" value="${i}" ${i === v.level ? 'checked' : ''}>${blaze(i, false)}${l}</label>`).join('')}</div><span class="err" hidden></span></fieldset>
-      <div class="formactions"><a class="btn ghost" href="${r ? '#sortida-' + esc(rideKey(r)) : '#inici'}">Cancel·la</a><button class="btn" type="submit" id="fSave">${r ? 'Desa els canvis' : 'Publica la sortida'}</button></div>
+      <div class="formactions"><a class="btn ghost" href="${r ? '#' + ridePre(r) + esc(rideKey(r)) : '#inici'}">Cancel·la</a><button class="btn" type="submit" id="fSave">${r ? 'Desa els canvis' : 'Publica la sortida'}</button></div>
     </form></div>`;
   const ed = $('#fDesc');
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) { /* navegadors antics */ }
@@ -1368,10 +1369,10 @@ let adminQuery = '';
 function modRow(r, kind) {
   const d = new Date(r.date);
   return `<li class="mod-item ${kind}"><img src="${esc(safeImg(r.image))}" alt="" width="120" height="60" loading="lazy">
-    <div class="mi-body"><a href="#sortida-${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
+    <div class="mi-body"><a href="#${ridePre(r)}${esc(rideKey(r))}"><b>${esc(r.title)}</b></a>
       <span>${esc(cardWhen(r))} · ${esc(r.province)} · proposada per <b>${esc(orgName(r))}</b>${r.collab ? ' · Avantatges' : ''}</span>
       ${kind === 'rejected' && r.reviewNote ? `<span class="mi-note">Motiu: ${esc(r.reviewNote)}</span>` : ''}</div>
-    <div class="mi-acts"><a class="btn ghost small" href="#sortida-${esc(rideKey(r))}">Mira-la</a>
+    <div class="mi-acts"><a class="btn ghost small" href="#${ridePre(r)}${esc(rideKey(r))}">Mira-la</a>
       ${kind === 'pending' ? `<button class="btn small" data-approve="${esc(r.id)}">Aprova</button><button class="btn ghost small" data-reject="${esc(r.id)}">Rebutja</button>` : ''}
       ${kind === 'hidden' ? `<button class="btn small" data-show="${esc(r.id)}">Mostra-la</button>` : ''}</div></li>`;
 }
@@ -1634,7 +1635,7 @@ function wireAdminSearch(users) {
         <span class="aav sm" aria-hidden="true">${esc((u.username || '?').slice(0, 1).toUpperCase())}</span>
         <span class="qr-t"><b>${hl(u.username, q)}</b><small>${hl(u.name || '', q)} · ${hl(u.email || '', q)}</small></span>${u.blocked ? '<span class="st blocked">Compte bloquejat</span>' : ''}</a></li>`).join('')}</ul>
         ${us.length > 5 ? `<a class="qr-more" href="#administracio-usuaris" data-uq="${esc(raw)}">Veure les ${us.length} persones</a>` : ''}` : ''}
-      ${rs.length ? `<p class="qr-h">Sortides <span>${rs.length}</span></p><ul>${rs.slice(0, 6).map((r) => `<li><a href="#sortida-${esc(rideKey(r))}">
+      ${rs.length ? `<p class="qr-h">Sortides <span>${rs.length}</span></p><ul>${rs.slice(0, 6).map((r) => `<li><a href="#${ridePre(r)}${esc(rideKey(r))}">
         <span class="dchip sm${r.endDate ? ' multi' : ''}" aria-hidden="true">${chipHTML(r)}</span>
         <span class="qr-t"><b>${hl(r.title, q)}</b><small>${esc(cardWhen(r))} · ${hl(orgName(r), q)} · ${hl(r.province, q)}</small></span>${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : !isUpcoming(r) ? '<span class="st past">Feta</span>' : ''}</a></li>`).join('')}</ul>
         ${rs.length > 6 ? `<a class="qr-more" href="#administracio-sortides" data-rq="${esc(raw)}">Veure les ${rs.length} sortides</a>` : ''}` : ''}`
@@ -1804,7 +1805,7 @@ async function admRides(my, box) {
     $('#rCount').textContent = `${list.length} sortid${list.length === 1 ? 'a' : 'es'}`;
     $('#rList').innerHTML = list.slice(0, limit).map((r) => `<li class="acard ride${isUpcoming(r) ? '' : ' is-past'}">
         <span class="dchip${r.endDate ? ' multi' : ''}">${chipHTML(r)}</span>
-        <div class="ainfo"><a href="#sortida-${esc(rideKey(r))}" class="aname">${esc(r.title)}</a>
+        <div class="ainfo"><a href="#${ridePre(r)}${esc(rideKey(r))}" class="aname">${esc(r.title)}</a>
           <span>${esc(cardWhen(r))}</span><span class="muted">Organitza ${esc(orgName(r))} · ${esc(r.province)}</span></div>
         <div class="ameta">${r.cancelled ? '<span class="st blocked">Anul·lada</span>' : ''}${r.hidden ? '<span class="st blocked">Amagada</span>' : ''}${r.collab ? '<span class="st">Avantatges</span>' : ''}
           ${r.collab ? `<span title="Persones interessades (només ho veu l’administració)">★ ${fmtNum(interest[r.id] || 0)} ${(interest[r.id] || 0) === 1 ? 'persona interessada' : 'persones interessades'}</span>` : `<span title="Inscripcions">👥 ${r.count}</span>`}<span title="Visites (${fmtNum(views[r.id]?.last7 || 0)} els últims 7 dies)">👁 ${fmtNum(views[r.id]?.total || 0)}</span></div>
@@ -3548,7 +3549,7 @@ async function route(keepScroll = false, quiet = false) {
   const y = window.scrollY;
   try {
     let m;
-    if ((m = h.match(/^sortida-([a-z0-9-]{1,100})$/i))) await detail(m[1].toLowerCase(), my);
+    if ((m = h.match(/^(?:sortida|esdeveniment)-([a-z0-9-]{1,100})$/i))) await detail(m[1].toLowerCase(), my);
     else if (h === 'proposa') await form(null, my);
     else if ((m = h.match(/^edita-([a-z0-9-]{1,100})$/i))) await form(m[1].toLowerCase(), my);
     else if ((m = h.match(/^duplica-([a-z0-9-]{1,100})$/i))) await form(m[1].toLowerCase(), my, true);

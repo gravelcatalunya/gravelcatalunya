@@ -18,7 +18,7 @@ if (!URL_ || !KEY) { console.log('config.js no té les claus de Supabase: no es 
 // Quants dies es conserva la pàgina d'una sortida un cop acabada (PAGES_KEEP_DAYS; per defecte 1: l'endemà s'esborra)
 const KEEP_DAYS = Math.max(0, Math.min(365, Number(process.env.PAGES_KEEP_DAYS ?? 1) || 0));
 const since = new Date(Date.now() - (KEEP_DAYS + 40) * 864e5).toISOString();   // marge per a les de diversos dies
-const res = await fetch(`${URL_}/rest/v1/rides?select=slug,slug_aliases,end_day,title,date,start_place,province,distance_km,elevation_gain,difficulty,image_path,cancelled,description&date=gte.${since}&order=date.desc&limit=2000`, {
+const res = await fetch(`${URL_}/rest/v1/rides?select=slug,slug_aliases,is_collab,end_day,title,date,start_place,province,distance_km,elevation_gain,difficulty,image_path,cancelled,description&date=gte.${since}&order=date.desc&limit=2000`, {
   headers: { apikey: KEY, Authorization: KEY.startsWith('eyJ') ? `Bearer ${KEY}` : undefined },
 });
 if (!res.ok) throw new Error(`Supabase ${res.status}: ${await res.text()}`);
@@ -49,7 +49,8 @@ for (const r of rides) {
     r.distance_km ? `${String(r.distance_km).replace('.', ',')} km` : '', r.elevation_gain ? `↗ ${r.elevation_gain} m` : '', LEV[r.difficulty] || ''].filter(Boolean).join(' · ');
   const title = `${r.cancelled ? 'ANUL·LADA · ' : ''}${r.title}`;
   const desc = `${facts}. ${plain(r.description)}`.slice(0, 280);
-  const target = `./#sortida-${r.slug}`;
+  const pre = r.is_collab ? 'esdeveniment-' : 'sortida-';   // els esdeveniments (Avantatges) tenen adreça pròpia
+  const target = `./#${pre}${r.slug}`;
   const html = `<!doctype html>
 <html lang="ca"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -67,23 +68,25 @@ for (const r of rides) {
 <meta http-equiv="refresh" content="0;url=${esc(target)}">
 <link rel="icon" href="https://www.gravelcatalunya.com/img/favicon.png" sizes="32x32">
 <style>body{margin:0;font-family:system-ui,sans-serif;background:#F4F6F7;color:#14161D;display:grid;place-items:center;min-height:100vh}a{color:#00857B;font-weight:700}</style>
-</head><body><p><a href="${esc(target)}">Obre la sortida «${esc(r.title)}»</a></p>
+</head><body><p><a href="${esc(target)}">Obre ${r.is_collab ? 'l’esdeveniment' : 'la sortida'} «${esc(r.title)}»</a></p>
 <script>location.replace(${JSON.stringify(target)});</script></body></html>
 `;
   // La pàgina de l’identificador actual i, perquè els enllaços antics continuïn
   // funcionant, una per a cada identificador anterior (porten a la mateixa fitxa)
   for (const sl of [r.slug, ...(r.slug_aliases || [])]) {
     if (!SLUG.test(sl)) continue;
-    const file = `sortida-${sl}.html`;
-    if (keep.has(file)) continue;
-    keep.add(file);
-    const path = join(dir, file);
-    const old = await readFile(path, 'utf8').catch(() => '');
-    if (old !== html) await writeFile(path, html);
+    // Esdeveniments: esdeveniment-….html (i també sortida-….html, perquè els enllaços d'abans funcionin)
+    for (const file of r.is_collab ? [`esdeveniment-${sl}.html`, `sortida-${sl}.html`] : [`sortida-${sl}.html`]) {
+      if (keep.has(file)) continue;
+      keep.add(file);
+      const path = join(dir, file);
+      const old = await readFile(path, 'utf8').catch(() => '');
+      if (old !== html) await writeFile(path, html);
+    }
   }
 }
 // Només s’esborren les pàgines de sortides que ja no existeixen (cap altre fitxer de l’app)
-const PAGE = /^sortida-[a-z0-9-]{1,100}\.html$/;
+const PAGE = /^(sortida|esdeveniment)-[a-z0-9-]{1,100}\.html$/;
 const removed = [];
 for (const f of await readdir(dir)) if (PAGE.test(f) && !keep.has(f)) { await unlink(join(dir, f)); removed.push(f); }
 console.log(`Pàgines actuals: ${keep.size} · esborrades: ${removed.length}${removed.length ? ` (${removed.join(', ')})` : ''}`);
