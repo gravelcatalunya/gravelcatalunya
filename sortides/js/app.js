@@ -3168,14 +3168,15 @@ async function loadShops(my) {
   // Paraules clau (de més a menys fets servir) i províncies presents
   const tagN = new Map(); list.forEach((x) => (x.tags || []).forEach((t) => tagN.set(t, (tagN.get(t) || 0) + 1)));
   const tags = [...tagN.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ca')).map(([t]) => t);
-  const provs = PROV.filter((p) => list.some((x) => x.province === p));
+  const provN = (p) => list.filter((x) => x.province === p).length;
+  const provs = PROV;
   if (shopF.tag && !tagN.has(shopF.tag)) shopF.tag = '';
   if (shopF.prov && !provs.includes(shopF.prov)) shopF.prov = '';
-  const tools = list.length > 4 || tags.length;
+  const tools = list.length > 0;
   $('#shopList').innerHTML = `${isAdmin() ? '<div class="shops-admin"><button type="button" class="btn" id="shopAdd">➕ Afegeix un establiment</button></div>' : ''}
     ${list.length ? `${tools ? `<div class="shop-tools">
         <input class="search" id="shQ" type="search" placeholder="Cerca per nom, població o avantatge" value="${esc(shopF.q)}" aria-label="Cerca establiments">
-        ${provs.length > 1 ? `<select id="shProv" aria-label="Filtra per província"><option value="">Totes les províncies</option>${provs.map((p) => `<option ${shopF.prov === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
+        <select id="shProv" aria-label="Filtra per província"><option value="">Totes les províncies</option>${provs.map((p) => `<option value="${esc(p)}" ${shopF.prov === p ? 'selected' : ''} ${provN(p) ? '' : 'disabled'}>${esc(p)} (${provN(p)})</option>`).join('')}</select>
       </div>
       ${tags.length ? `<div class="chips shop-tagbar" role="group" aria-label="Filtra per tipus"><button type="button" class="chip" data-shtag="" aria-pressed="${!shopF.tag}">Tots</button>${tags.map((t, i) => `<button type="button" class="chip${i >= 10 && !shopF.allTags ? ' more-tag' : ''}" data-shtag="${esc(t)}" aria-pressed="${shopF.tag === t}" ${i >= 10 && !shopF.allTags && shopF.tag !== t ? 'hidden' : ''}>${esc(t.charAt(0).toUpperCase() + t.slice(1))} <small>${tagN.get(t)}</small></button>`).join('')}${tags.length > 10 && !shopF.allTags ? `<button type="button" class="chip ghost" id="shAllTags">+ ${tags.length - 10} més</button>` : ''}</div>` : ''}
       <p class="adm-count" id="shCount" aria-live="polite"></p>` : ''}
@@ -3257,7 +3258,6 @@ function shopCard(x) {
       <h3>${esc(x.name)}</h3>
       ${place ? `<p class="shop-place">📍 ${esc(place)}</p>` : ''}
       <p class="shop-benefit">🎁 ${esc(x.benefit)}</p>
-      ${(x.tags || []).length ? `<div class="shop-tags">${x.tags.map((t) => `<button type="button" class="shop-tag" data-shtag="${esc(t)}" title="Mostra els establiments «${esc(t)}»">${esc(t)}</button>`).join('')}</div>` : ''}
       ${x.description ? `<p class="shop-desc">${esc(x.description)}</p>` : ''}
       ${codeBox}
       <div class="shop-links">${addr ? `<a href="${esc(mapsLink(addr))}" target="_blank" rel="noopener">Com arribar-hi</a>` : ''}${web ? `<a href="${esc(web)}" target="_blank" rel="noopener">Web</a>` : ''}</div>
