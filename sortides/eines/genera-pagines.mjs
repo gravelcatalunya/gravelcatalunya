@@ -124,7 +124,7 @@ ${hasImg ? `<img class="hero" src="${esc(img)}" alt="" width="1200" height="600"
 ${place ? `<p class="place">📍 ${esc(place)}</p>` : ''}
 <ul class="chips">${[km, up, lev && `Nivell: ${lev}`].filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
 ${r.cancelled ? `<p class="cancel">${r.is_collab ? 'Aquest esdeveniment s’ha anul·lat.' : 'Aquesta sortida s’ha anul·lat.'}</p>` : ''}
-<div class="cta"><a class="btn p" href="${esc(app)}">${r.cancelled ? 'Veure-la a l’app' : r.is_collab ? 'Més informació i avisos' : 'Apunta-t’hi a l’app'}</a><a class="btn s" href="${esc(BASE)}">Totes les sortides</a></div>
+<div class="cta"><a class="btn p" href="${esc(app)}">${r.cancelled ? 'Veure-la a la web' : r.is_collab ? 'Més informació i avisos' : 'Apunta-t’hi a la web'}</a><a class="btn s" href="${esc(BASE)}">Totes les sortides</a></div>
 ${texts.length ? `<section class="desc">${texts.map((t) => `<p>${esc(t)}</p>`).join('')}</section>` : ''}
 </main>
 <footer>Gravel Catalunya · comunitat de gravel de Catalunya · <a href="https://www.gravelcatalunya.com/">gravelcatalunya.com</a></footer>
