@@ -27,8 +27,8 @@
 
   <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
   <!-- La primera foto es demana de seguida, abans que els estils i les fonts -->
-  <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 100vw" type="image/webp" fetchpriority="high">
-  <link rel="stylesheet" href="css/web.css?v=5">
+  <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-860.webp 860w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 70vw" type="image/webp" fetchpriority="high">
+  <link rel="stylesheet" href="css/web.css?v=6">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
@@ -61,7 +61,7 @@
     <header class="relative max-w-7xl mx-auto header-topo-bg border border-brand-turquoise/40 text-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-black/40 px-5 sm:px-8 h-20 flex justify-between items-center">
 
       <a href="#" class="flex items-center gap-3 group py-1" aria-label="Gravel Catalunya, inici">
-        <span class="logo-glow"><img src="img/logo.png" alt="Gravel Catalunya" width="56" height="56" class="h-12 sm:h-14 w-auto object-contain"></span>
+        <span class="logo-glow"><img src="img/logo-240.webp" alt="Gravel Catalunya" width="240" height="170" class="h-12 sm:h-14 w-auto object-contain"></span>
       </a>
 
       <nav id="menu" class="menu hidden md:flex items-center gap-8 text-xs font-extrabold uppercase tracking-widest text-slate-300" aria-label="Menú principal">
@@ -108,7 +108,7 @@
       <div class="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-6xl mx-auto pt-4">
 
         <div class="relative group h-96 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/80 transform hover:-translate-y-1 transition-transform">
-          <picture><source srcset="img/caixa1-640.webp 640w, img/caixa1-1080.webp 1080w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp"><img src="img/caixa1.jpg" width="1080" height="1440" alt="Ciclistes fent bikepacking" fetchpriority="high" loading="eager"
+          <picture><source srcset="img/caixa1-640.webp 640w, img/caixa1-860.webp 860w, img/caixa1-1080.webp 1080w" sizes="(min-width: 768px) 380px, 70vw" type="image/webp"><img src="img/caixa1.jpg" width="1080" height="1440" alt="Ciclistes fent bikepacking" fetchpriority="high" loading="eager"
             class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"></picture>
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black via-brand-black/40 to-transparent"></div>
           <div class="relative z-10 p-7 h-full flex flex-col justify-between text-white">
@@ -121,7 +121,7 @@
         </div>
 
         <a href="#sortides" class="relative group h-96 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/80 transform hover:-translate-y-1 transition-transform">
-          <picture><source srcset="img/caixa2-640.webp 640w, img/caixa2-1024.webp 1024w" sizes="440px" type="image/webp"><img src="img/caixa2.jpg" width="1024" height="908" alt="Grup en una sortida social" decoding="async"
+          <picture><source srcset="img/caixa2-640.webp 640w, img/caixa2-860.webp 860w, img/caixa2-1024.webp 1024w" sizes="(min-width: 768px) 440px, 280px" type="image/webp"><img src="img/caixa2.jpg" width="1024" height="908" alt="Grup en una sortida social" decoding="async"
             class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"></picture>
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black via-brand-black/50 to-transparent"></div>
           <div class="relative z-10 p-7 h-full flex flex-col justify-between text-white">
@@ -138,7 +138,7 @@
         </a>
 
         <a href="#comunitat" class="relative group h-96 rounded-3xl overflow-hidden shadow-2xl border-2 border-white/80 transform hover:-translate-y-1 transition-transform">
-          <picture><source srcset="img/caixa3-640.webp 640w, img/caixa3-1280.webp 1280w" sizes="520px" type="image/webp"><img src="img/caixa3.jpg" width="1280" height="960" alt="La comunitat de Gravel Catalunya" decoding="async"
+          <picture><source srcset="img/caixa3-640.webp 640w, img/caixa3-960.webp 960w, img/caixa3-1280.webp 1280w" sizes="(min-width: 768px) 520px, 300px" type="image/webp"><img src="img/caixa3.jpg" width="1280" height="960" alt="La comunitat de Gravel Catalunya" decoding="async"
             class="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"></picture>
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black via-brand-black/40 to-transparent"></div>
           <div class="relative z-10 p-7 h-full flex flex-col justify-between text-white">
@@ -191,7 +191,7 @@
       </div>
       <div class="lg:col-span-6">
         <div class="relative group rounded-2xl overflow-hidden shadow-2xl border-4 border-white">
-          <img src="img/connecta.jpg" alt="Ciclistes de Gravel Catalunya pel territori" loading="lazy" decoding="async"
+          <img src="img/connecta.jpg" srcset="img/connecta-640.webp 640w, img/connecta-860.webp 860w" sizes="(min-width: 768px) 500px, 70vw" width="1134" height="1512" alt="Ciclistes de Gravel Catalunya pel territori" loading="lazy" decoding="async"
             class="w-full h-[380px] sm:h-[450px] object-cover group-hover:scale-105 transition-transform duration-700">
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black/60 via-transparent to-transparent"></div>
           <span class="absolute bottom-4 left-4 bg-brand-turquoise/90 text-brand-black font-display font-black text-xs px-3 py-1 rounded">Rutes per tot el territori</span>
@@ -269,7 +269,7 @@
       <div class="bg-white rounded-3xl shadow-2xl border-2 border-slate-200 overflow-hidden grid lg:grid-cols-12">
 
         <div class="lg:col-span-5 relative min-h-[300px] lg:min-h-full">
-          <img src="img/contacta.jpg" alt="Ciclistes de Gravel Catalunya" loading="lazy" decoding="async" class="absolute inset-0 w-full h-full object-cover">
+          <img src="img/contacta.jpg" srcset="img/contacta-640.webp 640w, img/contacta-860.webp 860w" sizes="(min-width: 768px) 480px, 70vw" width="1134" height="1512" alt="Ciclistes de Gravel Catalunya" loading="lazy" decoding="async" class="absolute inset-0 w-full h-full object-cover">
           <div class="absolute inset-0 bg-gradient-to-t from-brand-black/80 via-brand-black/20 to-transparent"></div>
           <div class="absolute bottom-6 left-6 right-6 text-white">
             <span class="bg-brand-turquoise text-brand-black font-display font-black text-[10px] uppercase tracking-widest px-2.5 py-1 rounded">Gravel Catalunya</span>
