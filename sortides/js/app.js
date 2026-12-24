@@ -481,7 +481,7 @@ ${a}`,"Text i enlla\xE7 copiats: enganxa\u2019ls on vulguis."),!0}async function
       <li><strong>Cloudflare Turnstile:</strong> verificaci\xF3 anti-spam.</li>
       <li><strong>Brevo:</strong> prove\xEFdor de correu que envia els missatges del compte i els avisos de les sortides. Nom\xE9s rep la teva adre\xE7a i el text del missatge.</li>
       <li><strong>OpenStreetMap i Google Maps:</strong> mostren els mapes de les fitxes. Quan es carrega un mapa, el teu navegador hi connecta directament i aquests serveis reben la teva adre\xE7a IP.</li>
-      <li><strong>Serveis de consulta d\u2019OpenStreetMap (Valhalla i Overpass):</strong> calculen el tipus de ferm. El teu navegador hi envia les coordenades del recorregut i reben la teva adre\xE7a IP.</li>
+      <li><strong>Serveis de consulta d\u2019OpenStreetMap (Valhalla i Overpass):</strong> calculen el tipus de ferm. El teu navegador hi envia les coordenades del recorregut i reben la teva adre\xE7a IP. Alguns d\u2019aquests servidors s\xF3n fora de la Uni\xF3 Europea.</li>
       <li><strong>Open-Meteo:</strong> previsi\xF3 meteorol\xF2gica de les fitxes. El teu navegador hi envia les coordenades de l\u2019inici del recorregut (o el nom de la poblaci\xF3) i rep la teva adre\xE7a IP.</li>
       <li><strong>Google Fonts, jsDelivr i cdnjs:</strong> serveixen la tipografia i components de la p\xE0gina. En carregar-los, reben la teva adre\xE7a IP.</li>
     </ul>`)}
