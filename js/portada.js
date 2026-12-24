@@ -64,7 +64,7 @@
   };
   const fallback = (msg) => {
     box.setAttribute('aria-busy', 'false');
-    box.innerHTML = `<div class="ride-empty"><p>${msg}</p><a href="sortides/">Obre l'app de sortides →</a></div>`;
+    box.innerHTML = `<div class="ride-empty"><p>${msg}</p><a href="sortides/">Ves a l'apartat de sortides →</a></div>`;
   };
   // Dades estructurades (schema.org/Event) perquè els cercadors mostrin les properes sortides
   function seoEvents(rides) {
@@ -115,7 +115,7 @@
     const c = window.GC_CONFIG || {};
     base = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(String(c.SUPABASE_URL || '').replace(/\/$/, '')) ? String(c.SUPABASE_URL).replace(/\/$/, '') : '';
     key = String(c.SUPABASE_ANON_KEY || '');
-    if (!base || !key) return fallback('Consulta les properes sortides a l\'app.');
+    if (!base || !key) return fallback('Consulta les properes sortides a l\'apartat de sortides.');
     // Es carreguen quan la secció és a prop de la pantalla, i s'actualitzen cada 2 minuts mentre la pàgina és visible
     const go = () => { load(); clearInterval(timer); timer = setInterval(() => { if (!document.hidden) load(); }, 120000); };
     if ('IntersectionObserver' in window) {
