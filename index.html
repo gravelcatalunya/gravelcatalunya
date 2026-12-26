@@ -9,7 +9,6 @@
   <link rel="icon" href="img/favicon.png" sizes="32x32">
   <link rel="apple-touch-icon" href="img/logo.png">
   <meta name="theme-color" content="#0a0e17">
-  <!-- Seguretat: només es carreguen recursos d'aquests llocs -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://*.supabase.co; connect-src 'self' https://*.supabase.co https://gravel-contact.gravelcatalunya.workers.dev; frame-src https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
 
@@ -25,14 +24,11 @@
   <meta name="twitter:description" content="Gravel Catalunya és la comunitat més gran del Gravel català.">
   <meta name="twitter:image" content="https://www.gravelcatalunya.com/img/logo.png">
 
-  <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
-  <!-- La primera foto es demana de seguida, abans que els estils i les fonts -->
   <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-860.webp 860w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 70vw" type="image/webp" fetchpriority="high">
   <link rel="stylesheet" href="css/web.css?v=7">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
-  <!-- Claus públiques de Supabase de l'apartat de sortides (les mateixes que fa servir l'apartat) -->
   <script src="sortides/js/config.js" defer></script>
 
   <script type="application/ld+json">
@@ -155,7 +151,6 @@
     </div>
   </section>
 
-  <!-- PROPERES SORTIDES: es llegeixen en directe de l'apartat de sortides (només les publicades, sense cap dada de les persones inscrites) -->
   <section id="sortides" class="py-20 px-6 bg-brand-turquoise text-brand-black relative overflow-hidden" aria-labelledby="sortidesH">
     <span id="app" aria-hidden="true"></span>
     <div class="max-w-6xl mx-auto">
@@ -323,7 +318,6 @@
   </section>
   </main>
 
-  <!-- Peu de pàgina: el mateix disseny que l'apartat de sortides -->
   <footer class="site-foot">
     <div class="site-foot-wrap">
       <span>Gravel Catalunya. Sortides socials gratuïtes per tot el territori.</span>
