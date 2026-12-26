@@ -1,9 +1,10 @@
 // Genera una pàgina per a cada sortida i esdeveniment (sortida-06-02-27.html o
 // esdeveniment-06-02-27.html, a la carpeta de l’app). GitHub Pages la serveix també sense «.html».
-// · És una pàgina de veritat, amb el contingut visible i les dades d’esdeveniment (schema.org/Event):
-//   Google la pot indexar i mostrar-la amb la data i el lloc als resultats.
+// · És la mateixa web de sortides (index.html), que s’obre directament a la fitxa: qui recarrega la pàgina
+//   o hi arriba des d’un enllaç veu la web completa, sense cap salt.
+// · Porta les dades d’esdeveniment (schema.org/Event), perquè Google la pugui mostrar amb la data i el lloc.
 // · Té les etiquetes que llegeixen WhatsApp, Telegram i les xarxes per a la vista prèvia.
-// · Un botó porta a la fitxa de l’app per apuntar-s’hi. Els identificadors antics redirigeixen a la pàgina bona.
+// · Els identificadors antics redirigeixen a la pàgina bona.
 // · Escriu també sitemap-sortides.xml amb totes les pàgines, perquè els cercadors les trobin.
 // S’esborren soles les pàgines de sortides esborrades, amagades o pendents, i les de sortides
 // que ja han acabat (l’endemà; es pot canviar amb PAGES_KEEP_DAYS al workflow).
@@ -54,19 +55,12 @@ const redirectPage = (to) => `<!doctype html>
 <link rel="canonical" href="${esc(to)}"><meta http-equiv="refresh" content="0;url=${esc(to)}">
 <title>Gravel Catalunya</title></head><body><p><a href="${esc(to)}">Continua</a></p></body></html>
 `;
-const CSS = `*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#F4F6F7;color:#14161D;line-height:1.55}
-a{color:#00756C}.top{background:#14161D;padding:12px 20px}.top a{display:inline-flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:.85rem}
-.top img{width:40px;height:40px}main{max-width:760px;margin:0 auto;padding:22px 18px 40px}
-.hero{width:100%;height:auto;aspect-ratio:2/1;object-fit:cover;border-radius:20px;background:#00BAAD;display:block}
-.kicker{margin:18px 0 4px;color:#00756C;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}
-h1{margin:0 0 6px;font-size:clamp(1.6rem,5vw,2.4rem);line-height:1.1}.place{margin:0;color:#4B5563}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}.chips li{padding:6px 12px;border:1px solid #D9DEE3;border-radius:999px;background:#fff;font-size:.9rem;font-weight:600}
-.cancel{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:#FFF0F0;border:1px solid #E03131;color:#8B1A1A;font-weight:700}
-.cta{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 22px;border-radius:14px;font-weight:800;text-decoration:none;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}
-.btn.p{background:#00BAAD;color:#06231F}.btn.s{background:#fff;color:#14161D;border:2px solid #D9DEE3}
-.desc{background:#fff;border:1px solid #E4E7EB;border-radius:18px;padding:6px 20px}.desc p{margin:14px 0}
-footer{max-width:760px;margin:0 auto;padding:0 18px 40px;color:#4B5563;font-size:.85rem}
-@media (prefers-color-scheme:dark){body{background:#0E1015;color:#E9ECF1}.place,footer{color:#AAB2BF}.chips li,.desc{background:#171A21;border-color:#2A2F3A}.btn.s{background:#171A21;color:#E9ECF1;border-color:#2A2F3A}a,.kicker{color:#2EE6D6}.cancel{background:#3A1515;color:#FFD6D6}}`;
+// La pàgina base és l'index.html publicat: se'n canvia només la capçalera
+const shell = await readFile(join(dir, 'index.html'), 'utf8');
+if (!/<main id="app"[^>]*>/.test(shell) || !/<\/head>/i.test(shell)) throw new Error('index.html no té el format esperat: no es canvia res');
+// Substitueix una etiqueta de la capçalera o, si no hi és, l'afegeix. (Les funcions eviten que un «$» del títol faci res estrany.)
+const setTag = (h, re, tag) => (re.test(h) ? h.replace(re, () => tag) : h.replace(/<\/head>/i, (m) => `${tag}\n${m}`));
+const meta = (h, attr, k, v) => setTag(h, new RegExp(`<meta ${attr}="${k}"[^>]*>`, 'i'), `<meta ${attr}="${k}" content="${esc(v)}">`);
 const sitemap = [];
 
 const keep = new Set();
@@ -97,40 +91,22 @@ for (const r of rides) {
     ...(r.is_collab ? {} : { isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'EUR', availability: 'https://schema.org/InStock', url: app } }),
   };
   const texts = paras(r.description);
-  const html = `<!doctype html>
-<html lang="ca"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} | Gravel Catalunya</title>
-<meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${esc(canon)}">
-<meta property="og:type" content="article">
-<meta property="og:url" content="${esc(canon)}">
-<meta property="og:site_name" content="Gravel Catalunya">
-<meta property="og:locale" content="ca_ES">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(desc)}">
-<meta property="og:image" content="${esc(img)}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#14161D">
-<link rel="icon" href="https://www.gravelcatalunya.com/img/favicon.png" sizes="32x32">
-<style>${CSS}</style>
-<script type="application/ld+json">${ld(event)}</script>
-</head><body>
-<header class="top"><a href="${esc(BASE)}"><img src="https://www.gravelcatalunya.com/img/logo.png" alt="" width="40" height="40">Gravel Catalunya</a></header>
-<main>
-${hasImg ? `<img class="hero" src="${esc(img)}" alt="" width="1200" height="600">` : ''}
-<p class="kicker">${r.is_collab ? 'Esdeveniment' : 'Sortida social gratuïta'} · ${esc(when(r))}</p>
-<h1>${esc(r.title)}</h1>
-${place ? `<p class="place">📍 ${esc(place)}</p>` : ''}
-<ul class="chips">${[km, up, lev && `Nivell: ${lev}`].filter(Boolean).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-${r.cancelled ? `<p class="cancel">${r.is_collab ? 'Aquest esdeveniment s’ha anul·lat.' : 'Aquesta sortida s’ha anul·lat.'}</p>` : ''}
-<div class="cta"><a class="btn p" href="${esc(app)}">${r.cancelled ? 'Veure-la a la web' : r.is_collab ? 'Més informació i avisos' : 'Apunta-t’hi a la web'}</a><a class="btn s" href="${esc(BASE)}">Totes les sortides</a></div>
-${texts.length ? `<section class="desc">${texts.map((t) => `<p>${esc(t)}</p>`).join('')}</section>` : ''}
-</main>
-<footer>Gravel Catalunya · comunitat de gravel de Catalunya · <a href="https://www.gravelcatalunya.com/">gravelcatalunya.com</a></footer>
-</body></html>
-`;
-  // Pàgina bona (amb contingut) i, perquè els enllaços antics continuïn funcionant,
+  let html = setTag(shell, /<title>[^<]*<\/title>/i, `<title>${esc(title)} | Gravel Catalunya</title>`);
+  html = setTag(html, /<link rel="canonical"[^>]*>/i, `<link rel="canonical" href="${esc(canon)}">`);
+  html = meta(html, 'name', 'description', desc);
+  html = meta(html, 'property', 'og:type', 'article');
+  html = meta(html, 'property', 'og:url', canon);
+  html = meta(html, 'property', 'og:title', title);
+  html = meta(html, 'property', 'og:description', desc);
+  html = meta(html, 'property', 'og:image', img);
+  html = meta(html, 'name', 'twitter:card', 'summary_large_image');
+  html = html.replace(/<\/head>/i, (m) => `<script type="application/ld+json">${ld(event)}</script>\n${m}`);
+  // Sense JavaScript (alguns cercadors i lectors) es veu el contingut bàsic
+  html = html.replace(/<main id="app"[^>]*>/, (m) => `${m}<noscript><div class="wrap"><h1>${esc(r.title)}</h1>
+<p>${r.is_collab ? 'Esdeveniment' : 'Sortida social gratuïta'} · ${esc(when(r))}${place ? ` · ${esc(place)}` : ''}</p>
+<p>${esc([km, up, lev && `Nivell: ${lev}`].filter(Boolean).join(' · '))}</p>${r.cancelled ? `<p><strong>${r.is_collab ? 'Aquest esdeveniment s’ha anul·lat.' : 'Aquesta sortida s’ha anul·lat.'}</strong></p>` : ''}
+${texts.map((t) => `<p>${esc(t)}</p>`).join('')}</div></noscript>`);
+  // Pàgina bona i, perquè els enllaços antics continuïn funcionant,
   // pàgines que hi redirigeixen: identificadors anteriors i, als esdeveniments, l'adreça «sortida-…»
   const files = [[`${pre}${r.slug}.html`, html]];
   for (const sl of [r.slug, ...(r.slug_aliases || [])]) {
