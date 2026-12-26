@@ -1,44 +1,76 @@
 <!doctype html>
-<html lang="ca"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/ https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org https://www.gravelcatalunya.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com https://valhalla1.openstreetmap.de https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://maps.mail.ru https://overpass.openstreetmap.fr https://overpass.osm.jp; frame-src https://challenges.cloudflare.com https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self'; manifest-src 'self'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Penedès Gravel Rides Desembre 2026 | Gravel Catalunya</title>
 <meta name="description" content="diumenge, 27 de desembre, a les 9:00 · Av. del Foix, 08720 Vilafranca del Penedès, Barcelona · 59,7 km · ↗ 484 m · Moderat. La darrera de l&amp;#39;any! Aquest cop farem una volta pels límits de la plana penedesenca, dirigint-nos primer cap a Torrelles de Foix per desprès pujar a les">
 <link rel="canonical" href="https://www.gravelcatalunya.com/sortides/sortida-27-desembre-2026">
-<meta property="og:type" content="article">
 <meta property="og:url" content="https://www.gravelcatalunya.com/sortides/sortida-27-desembre-2026">
+<meta property="og:type" content="article">
 <meta property="og:site_name" content="Gravel Catalunya">
 <meta property="og:locale" content="ca_ES">
 <meta property="og:title" content="Penedès Gravel Rides Desembre 2026">
 <meta property="og:description" content="diumenge, 27 de desembre, a les 9:00 · Av. del Foix, 08720 Vilafranca del Penedès, Barcelona · 59,7 km · ↗ 484 m · Moderat. La darrera de l&amp;#39;any! Aquest cop farem una volta pels límits de la plana penedesenca, dirigint-nos primer cap a Torrelles de Foix per desprès pujar a les">
 <meta property="og:image" content="https://xivxawgnakqsdnqvqjfa.supabase.co/storage/v1/object/public/ride-images/2f930152-03cf-4941-b100-e9a08e1038fe/1798010754691-5noqml.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#14161D">
+<meta name="theme-color" content="#1E212B">
 <link rel="icon" href="https://www.gravelcatalunya.com/img/favicon.png" sizes="32x32">
-<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#F4F6F7;color:#14161D;line-height:1.55}
-a{color:#00756C}.top{background:#14161D;padding:12px 20px}.top a{display:inline-flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:.85rem}
-.top img{width:40px;height:40px}main{max-width:760px;margin:0 auto;padding:22px 18px 40px}
-.hero{width:100%;height:auto;aspect-ratio:2/1;object-fit:cover;border-radius:20px;background:#00BAAD;display:block}
-.kicker{margin:18px 0 4px;color:#00756C;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:.8rem}
-h1{margin:0 0 6px;font-size:clamp(1.6rem,5vw,2.4rem);line-height:1.1}.place{margin:0;color:#4B5563}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}.chips li{padding:6px 12px;border:1px solid #D9DEE3;border-radius:999px;background:#fff;font-size:.9rem;font-weight:600}
-.cancel{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:#FFF0F0;border:1px solid #E03131;color:#8B1A1A;font-weight:700}
-.cta{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 22px;border-radius:14px;font-weight:800;text-decoration:none;text-transform:uppercase;letter-spacing:.05em;font-size:.85rem}
-.btn.p{background:#00BAAD;color:#06231F}.btn.s{background:#fff;color:#14161D;border:2px solid #D9DEE3}
-.desc{background:#fff;border:1px solid #E4E7EB;border-radius:18px;padding:6px 20px}.desc p{margin:14px 0}
-footer{max-width:760px;margin:0 auto;padding:0 18px 40px;color:#4B5563;font-size:.85rem}
-@media (prefers-color-scheme:dark){body{background:#0E1015;color:#E9ECF1}.place,footer{color:#AAB2BF}.chips li,.desc{background:#171A21;border-color:#2A2F3A}.btn.s{background:#171A21;color:#E9ECF1;border-color:#2A2F3A}a,.kicker{color:#2EE6D6}.cancel{background:#3A1515;color:#FFD6D6}}</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gravel Catalunya">
+<meta name="application-name" content="Gravel Catalunya">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preload" as="image" href="https://www.gravelcatalunya.com/img/logo.png" fetchpriority="high">
+<link rel="preconnect" href="https://www.gravelcatalunya.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" crossorigin="anonymous">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css?v=106">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Event","name":"Penedès Gravel Rides Desembre 2026","url":"https://www.gravelcatalunya.com/sortides/sortida-27-desembre-2026","startDate":"2026-12-27T08:00:00.000Z","eventStatus":"https://schema.org/EventScheduled","eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode","location":{"@type":"Place","name":"Av. del Foix, 08720 Vilafranca del Penedès, Barcelona","address":{"@type":"PostalAddress","addressLocality":"Av. del Foix, 08720 Vilafranca del Penedès, Barcelona","addressRegion":"Barcelona","addressCountry":"ES"}},"image":["https://xivxawgnakqsdnqvqjfa.supabase.co/storage/v1/object/public/ride-images/2f930152-03cf-4941-b100-e9a08e1038fe/1798010754691-5noqml.jpg"],"description":"diumenge, 27 de desembre, a les 9:00 · Av. del Foix, 08720 Vilafranca del Penedès, Barcelona · 59,7 km · ↗ 484 m · Moderat. La darrera de l&#39;any! Aquest cop farem una volta pels límits de la plana penedesenca, dirigint-nos primer cap a Torrelles de Foix per desprès pujar a les","organizer":{"@type":"Organization","name":"Gravel Catalunya","url":"https://www.gravelcatalunya.com/"},"isAccessibleForFree":true,"offers":{"@type":"Offer","price":0,"priceCurrency":"EUR","availability":"https://schema.org/InStock","url":"https://www.gravelcatalunya.com/sortides/#sortida-27-desembre-2026"}}</script>
-</head><body>
-<header class="top"><a href="https://www.gravelcatalunya.com/sortides/"><img src="https://www.gravelcatalunya.com/img/logo.png" alt="" width="40" height="40">Gravel Catalunya</a></header>
-<main>
-<img class="hero" src="https://xivxawgnakqsdnqvqjfa.supabase.co/storage/v1/object/public/ride-images/2f930152-03cf-4941-b100-e9a08e1038fe/1798010754691-5noqml.jpg" alt="" width="1200" height="600">
-<p class="kicker">Sortida social gratuïta · diumenge, 27 de desembre, a les 9:00</p>
-<h1>Penedès Gravel Rides Desembre 2026</h1>
-<p class="place">📍 Av. del Foix, 08720 Vilafranca del Penedès, Barcelona, Barcelona</p>
-<ul class="chips"><li>59,7 km</li><li>484 m de desnivell</li><li>Nivell: Moderat</li></ul>
+</head>
+<body>
+<a class="skip" href="#app" id="skipLink">Salta al contingut</a>
+<div class="topo" aria-hidden="true"></div>
+<header class="top">
+  <div class="bar dark" id="bar">
+    <div class="row">
+      <a class="brand" id="brand" href="https://www.gravelcatalunya.com/" aria-label="Gravel Catalunya, pàgina principal">
+        <img id="logo" src="https://www.gravelcatalunya.com/img/logo.png" alt="Gravel Catalunya" width="56" height="56" fetchpriority="high" decoding="async">
+        <svg class="badge" viewBox="0 0 60 60" aria-hidden="true"><path d="M30 2l4.6 4.2 6.1-1.3 2.4 5.8 6 1.9-.3 6.2 4.7 4.1-2.9 5.5 2.9 5.5-4.7 4.1.3 6.2-6 1.9-2.4 5.8-6.1-1.3L30 58l-4.6-4.2-6.1 1.3-2.4-5.8-6-1.9.3-6.2-4.7-4.1 2.9-5.5-2.9-5.5 4.7-4.1-.3-6.2 6-1.9 2.4-5.8 6.1 1.3z" fill="#00BAAD"/><text x="30" y="36" text-anchor="middle" font-family="Montserrat,sans-serif" font-weight="900" font-style="italic" font-size="17" fill="#14161D">GC</text></svg>
+        <span class="word">Gravel<br>Catalunya</span>
+      </a>
+      <nav class="main" id="nav" aria-label="Seccions"></nav>
+      <div class="who" id="who"></div>
+      <button class="menubtn" id="menuBtn" aria-label="Menú" aria-expanded="false" aria-controls="menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <nav class="menu" id="menu" aria-label="Seccions"></nav>
+  </div>
+  <div class="banner" id="banner" hidden></div>
+</header>
+<main id="app" tabindex="-1"><noscript><div class="wrap"><h1>Penedès Gravel Rides Desembre 2026</h1>
+<p>Sortida social gratuïta · diumenge, 27 de desembre, a les 9:00 · Av. del Foix, 08720 Vilafranca del Penedès, Barcelona, Barcelona</p>
+<p>59,7 km · 484 m de desnivell · Nivell: Moderat</p>
+<p>La darrera de l&#39;any! Aquest cop farem una volta pels límits de la plana penedesenca, dirigint-nos primer cap a Torrelles de Foix per desprès pujar a les faldes de la serra del Bolet i baixar a Sant Quintí de Mediona. Des d&#39;allà seguirem el riu de Bitlles fins a gaire bé arribar a Sant Sadurní d&#39;Anoia, des d&#39;on començarem la tornada cap a Vilafranca.</p></div></noscript><div class="loading">Carregant…</div></main>
+<footer class="dark">
+  <div class="wrap">
+    <span>Gravel Catalunya. Sortides socials gratuïtes per tot el territori.</span>
+    <nav id="social" aria-label="Canals de la comunitat"></nav>
+  </div>
+</footer>
+<dialog id="dlg"></dialog>
+<dialog id="legal" class="legal-dlg" aria-labelledby="legalTitle"></dialog>
 
-<div class="cta"><a class="btn p" href="https://www.gravelcatalunya.com/sortides/#sortida-27-desembre-2026">Apunta-t’hi a la web</a><a class="btn s" href="https://www.gravelcatalunya.com/sortides/">Totes les sortides</a></div>
-<section class="desc"><p>La darrera de l&#39;any! Aquest cop farem una volta pels límits de la plana penedesenca, dirigint-nos primer cap a Torrelles de Foix per desprès pujar a les faldes de la serra del Bolet i baixar a Sant Quintí de Mediona. Des d&#39;allà seguirem el riu de Bitlles fins a gaire bé arribar a Sant Sadurní d&#39;Anoia, des d&#39;on començarem la tornada cap a Vilafranca.</p></section>
-</main>
-<footer>Gravel Catalunya · comunitat de gravel de Catalunya · <a href="https://www.gravelcatalunya.com/">gravelcatalunya.com</a></footer>
-</body></html>
+<script defer src="js/config.js?v=106"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+<script defer src="js/track.js?v=106"></script>
+<script defer src="js/data-supabase.js?v=106"></script>
+<script defer src="js/app.js?v=106"></script>
+</body>
+</html>
