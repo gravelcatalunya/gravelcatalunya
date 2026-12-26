@@ -28,7 +28,7 @@
   <!-- Estils ja compilats (abans es generaven al navegador amb el CDN de Tailwind, que és lent i no és per a producció) -->
   <!-- La primera foto es demana de seguida, abans que els estils i les fonts -->
   <link rel="preload" as="image" imagesrcset="img/caixa1-640.webp 640w, img/caixa1-860.webp 860w, img/caixa1-1080.webp 1080w" imagesizes="(min-width: 768px) 380px, 70vw" type="image/webp" fetchpriority="high">
-  <link rel="stylesheet" href="css/web.css?v=6">
+  <link rel="stylesheet" href="css/web.css?v=7">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,800;0,900;1,900&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
@@ -71,6 +71,7 @@
           <span class="w-2 h-2 rounded-full bg-brand-turquoise live-dot" aria-hidden="true"></span>
           Sortides
         </a>
+        <a href="sortides/#avantatges" class="hover:text-brand-turquoise transition-colors">Avantatges</a>
         <a href="#collaboradors" class="hover:text-brand-turquoise transition-colors">Col·labora</a>
       </nav>
 
@@ -176,6 +177,11 @@
       <div id="rides" class="rides" aria-live="polite" aria-busy="true">
         <div class="ride-skel" aria-hidden="true"></div><div class="ride-skel" aria-hidden="true"></div><div class="ride-skel" aria-hidden="true"></div>
       </div>
+      <a class="perks" href="sortides/#avantatges">
+        <span class="perks-i" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg></span>
+        <span class="perks-t"><b>Avantatges</b><span>Esdeveniments i descomptes per a la comunitat</span></span>
+        <span class="perks-go" aria-hidden="true">→</span>
+      </a>
       <noscript><p class="font-bold mt-4">Consulta totes les sortides a <a class="underline" href="sortides/">l'apartat de sortides</a>.</p></noscript>
     </div>
   </section>
@@ -260,6 +266,7 @@
           <svg class="w-4 h-4 fill-current text-brand-turquoise" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
           Escriu-nos
         </a>
+        <a href="sortides/#avantatges" class="perks-btn">Veure l'espai Avantatges →</a>
       </div>
     </div>
   </section>

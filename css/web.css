@@ -7,3 +7,17 @@ main .text-xs:not(.uppercase){font-size:.875rem;line-height:1.45}
 @media (min-width:768px){ #menu a{padding-block:14px;margin-block:-14px} }
 @media (max-width:1024px){ input:not([type=checkbox]):not([type=radio]),textarea,select{font-size:16px} }
 @media (max-width:767px){ main :is(a,button)[class*="uppercase"]{min-height:44px;display:inline-flex;align-items:center;justify-content:center} main .group :is(a,button)[class*="uppercase"]{justify-content:flex-start} }
+
+/* Enllaç a Avantatges (26/12/2026) */
+.perks{display:flex;align-items:center;gap:18px;margin-top:28px;padding:18px 22px;border-radius:24px;background:#14161D;color:#fff;text-decoration:none;box-shadow:0 18px 40px rgba(0,0,0,.18);transition:transform .2s}
+.perks:hover{transform:translateY(-3px)}
+.perks-i{flex:none;width:58px;height:58px;border-radius:18px;background:#00BAAD;color:#14161D;display:grid;place-items:center}
+.perks-t{flex:1;min-width:0;display:grid;gap:4px}
+.perks-t b{font:900 italic 1.3rem/1.1 Montserrat,sans-serif;text-transform:uppercase;letter-spacing:-.01em}
+.perks-t span{font-size:1rem;line-height:1.4;font-weight:500;color:#CBD5E1}
+.perks-go{font-size:1.7rem;line-height:1;color:#2EE6D6}
+.perks-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 28px;border-radius:16px;border:2px solid #14161D;color:#14161D;font:900 .75rem/1.2 Montserrat,sans-serif;text-transform:uppercase;letter-spacing:.05em;text-decoration:none;transition:background .2s,color .2s}
+.perks-btn:hover{background:#14161D;color:#fff}
+@media (max-width:480px){ .perks{padding:16px;gap:14px} .perks-t span{font-size:.94rem} }
+@media (prefers-reduced-motion:reduce){ .perks{transition:none} .perks:hover{transform:none} }
+@media (min-width:768px) and (max-width:1060px){ #menu{gap:clamp(10px,1.9vw,22px);letter-spacing:0;margin-inline:10px} #menu a{white-space:nowrap} header img{flex:none;max-width:none} header a[href="sortides/"]{white-space:nowrap;flex:none} header a:has(> img){flex:none} }
